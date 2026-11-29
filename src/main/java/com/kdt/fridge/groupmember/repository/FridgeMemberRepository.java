@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -75,4 +76,7 @@ public interface FridgeMemberRepository extends JpaRepository<FridgeMember, Long
      * 냉장고의 전체 구성원 수를 센다. 마지막 남은 구성원이 나갈 때 냉장고를 삭제할지 판단하는 데 쓴다.
      */
     long countByFridgeId(Long fridgeId);
+
+    //알림 전송 확인용 매서드
+    List<FridgeMember> findAllByFridgeIdInAndRole(Collection<Long> fridgeIds, MemberRole role);
 }

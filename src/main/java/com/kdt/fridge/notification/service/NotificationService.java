@@ -13,9 +13,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +24,8 @@ public class NotificationService implements NotificationSettingManager {
     private final NotificationRepository notificationRepository;
     private final NotificationSettingRepository notificationSettingRepository;
     private final FridgeMemberRepository fridgeMemberRepository;
+    private final ExpiringIngredientReader expiringIngredientReader;
+    private final GroupAdminReader groupAdminReader;
 
     //알림 목록 조회 (전체)
     @Transactional(readOnly = true)
@@ -118,6 +121,58 @@ public class NotificationService implements NotificationSettingManager {
     public void createNotification(Long userId, Long groupId, Long ingredientId, NotificationType type, String message){
         Notification notification = new Notification(userId, groupId, ingredientId, type, message);
         notificationRepository.save(notification);
+    }
+
+    //스케줄러 알림 처리 매서드
+    @Transactional
+    public void sendNotifications(LocalDate today, LocalDate soonDate, LocalTime currentHour) {
+        List<ExpiringIngredient> ingredients =
+                expiringIngredientReader.findStoredByExpiresAtIn(List.of(today, soonDate));
+        if (ingredients.isEmpty()) return;
+
+        Set<Long> groupIds = ingredients.stream()
+                .map(ExpiringIngredient::groupId)
+                .collect(Collectors.toSet());
+
+        List<NotificationSetting> settings = notificationSettingRepository
+                .findAllByGroupIdInAndEnabledTrueAndNotifyTime(groupIds, currentHour);
+        if (settings.isEmpty()) return;
+
+        // groupId -> (userId -> 설정)
+        Map<Long, Map<Long, NotificationSetting>> settingMap = settings.stream()
+                .collect(Collectors.groupingBy(NotificationSetting::getGroupId,
+                        Collectors.toMap(NotificationSetting::getUserId, s -> s)));
+
+        Map<Long, Set<Long>> adminMap = groupAdminReader.findAdminIdsByGroupIds(settingMap.keySet());
+
+        for (ExpiringIngredient ingredient : ingredients) {
+            Map<Long, NotificationSetting> groupSettings = settingMap.get(ingredient.groupId());
+            if (groupSettings == null) continue;
+
+            Set<Long> receivers = new HashSet<>();
+
+            // 주인 본인
+            if (groupSettings.containsKey(ingredient.ownerId())) {
+                receivers.add(ingredient.ownerId());
+            }
+            // receiveOthers 켠 관리자
+            for (Long adminId : adminMap.getOrDefault(ingredient.groupId(), Set.of())) {
+                NotificationSetting s = groupSettings.get(adminId);
+                if (s != null && s.isReceiveOthers()) {
+                    receivers.add(adminId);
+                }
+            }
+
+            boolean isToday = ingredient.expiresAt().equals(today);
+            NotificationType type = isToday ? NotificationType.EXPIRED : NotificationType.EXPIRING_SOON;
+            String message = isToday
+                    ? ingredient.name() + "의 유통기한이 오늘까지예요."
+                    : ingredient.name() + "의 유통기한이 " + ingredient.expiresAt() + "까지예요.";
+
+            for (Long userId : receivers) {
+                createNotification(userId, ingredient.groupId(), ingredient.ingredientId(), type, message);
+            }
+        }
     }
 
 }

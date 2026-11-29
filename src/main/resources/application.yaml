@@ -42,3 +42,8 @@ kakao:
 logging:
   level:
     org.hibernate.SQL: debug
+
+notification:
+    scheduler:
+        cron: "0 0 * * * *"
+        expiring-soon-days: 3
