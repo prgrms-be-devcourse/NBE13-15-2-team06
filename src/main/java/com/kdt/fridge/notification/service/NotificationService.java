@@ -10,6 +10,7 @@ import com.kdt.fridge.notification.entity.NotificationType;
 import com.kdt.fridge.notification.repository.NotificationRepository;
 import com.kdt.fridge.notification.repository.NotificationSettingRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,9 @@ public class NotificationService implements NotificationSettingManager {
     private final FridgeMemberRepository fridgeMemberRepository;
     private final ExpiringIngredientReader expiringIngredientReader;
     private final GroupAdminReader groupAdminReader;
+
+    @Value("${notification.scheduler.time-unit-minutes}")
+    private int timeUnitMinutes;
 
     //알림 목록 조회 (전체)
     @Transactional(readOnly = true)
@@ -89,6 +93,10 @@ public class NotificationService implements NotificationSettingManager {
     //알림 시간 변경
     @Transactional
     public NotificationTimeResponse updateNotificationTime(Long userId, NotificationTimeRequest settingRequest){
+        if (settingRequest.notifyTime().getMinute()%timeUnitMinutes!=0
+        || settingRequest.notifyTime().getSecond()!=0) {
+            throw new BusinessException(ErrorCode.NOTIFICATION_INVALID_TIME);
+        }
         List<NotificationSetting> settings = notificationSettingRepository.findAllByUserId(userId);
         if (settings.isEmpty()){
             throw new BusinessException(ErrorCode.NOTIFICATION_GROUP_REQUIRED);

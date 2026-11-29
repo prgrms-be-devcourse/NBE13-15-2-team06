@@ -46,4 +46,5 @@ logging:
 notification:
     scheduler:
         cron: "0 0 * * * *"
-        expiring-soon-days: 3
+        time-unit-minutes: 60 #알림 입력 가능 시간단위 60=1시간 cron과 맞출 것.
+        expiring-soon-days: 3 #임박 알림 기준일 (n일전)
