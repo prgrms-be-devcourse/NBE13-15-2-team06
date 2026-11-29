@@ -20,7 +20,7 @@ public class FridgeAdminReader implements GroupAdminReader {
     @Override
     public Map<Long, Set<Long>> findAdminIdsByGroupIds(Collection<Long> groupIds) {
         return fridgeMemberRepository.findAllByFridgeIdInAndRole(groupIds, MemberRole.ADMIN).stream()
-                .collect(Collectors.groupingBy(FridgeMember::getFridgeId,
-                        Collectors.mapping(FridgeMember::getUserId, Collectors.toSet())));
+                .collect(Collectors.groupingBy(member->member.getFridge().getId(),
+                        Collectors.mapping(member -> member.getUser().getId(), Collectors.toSet())));
     }
 }
