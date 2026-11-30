@@ -1,9 +1,11 @@
 package com.kdt.fridge.user.dto;
 
+import com.kdt.fridge.global.security.IssuedTokens;
 import com.kdt.fridge.user.entity.User;
 
 public record KakaoLoginResponse(
         String accessToken,
+        String refreshToken,
         String tokenType,
         long expiresIn,
         Long userId,
@@ -12,9 +14,10 @@ public record KakaoLoginResponse(
         boolean nicknameRequired
 ) {
 
-    public static KakaoLoginResponse of(User user, String accessToken, long expiresIn, boolean isNewUser) {
+    public static KakaoLoginResponse of(User user, IssuedTokens tokens, long expiresIn, boolean isNewUser) {
         return new KakaoLoginResponse(
-                accessToken,
+                tokens.accessToken(),
+                tokens.refreshToken(),
                 "Bearer",
                 expiresIn,
                 user.getId(),
