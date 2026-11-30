@@ -8,6 +8,7 @@ import com.kdt.fridge.ingredient.entity.Ingredient;
 import com.kdt.fridge.ingredient.repository.IngredientConsumptionRequestRepository;
 import com.kdt.fridge.ingredient.repository.IngredientConsumptionRequestRepository.CompletedRequest;
 import com.kdt.fridge.ingredient.repository.IngredientRepository;
+import com.kdt.fridge.groupmember.repository.FridgeMemberRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +49,9 @@ class IngredientServiceTest {
     @Mock
     private IngredientHistoryRepository ingredientHistoryRepository;
 
+    @Mock
+    private FridgeMemberRepository fridgeMemberRepository;
+
     private IngredientService ingredientService;
     private Ingredient ingredient;
 
@@ -57,7 +61,8 @@ class IngredientServiceTest {
                 ingredientRepository,
                 jdbcTemplate,
                 consumptionRequestRepository,
-                ingredientHistoryRepository
+                ingredientHistoryRepository,
+                fridgeMemberRepository
         );
 
         ingredient = new Ingredient(
@@ -65,12 +70,8 @@ class IngredientServiceTest {
                 true, null, null, null, "STORED", null
         );
 
-        when(jdbcTemplate.queryForObject(
-                contains("FROM group_members"),
-                eq(Boolean.class),
-                eq(GROUP_ID),
-                eq(USER_ID)
-        )).thenReturn(true);
+        when(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID,USER_ID))
+                .thenReturn(true);
 
         when(ingredientRepository.findForUpdate(INGREDIENT_ID, GROUP_ID))
                 .thenReturn(Optional.of(ingredient));

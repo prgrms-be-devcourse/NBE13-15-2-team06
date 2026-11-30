@@ -11,6 +11,8 @@ import com.kdt.fridge.ingredient.dto.IngredientUpdateRequest;
 import com.kdt.fridge.ingredient.entity.Ingredient;
 import com.kdt.fridge.ingredient.repository.IngredientConsumptionRequestRepository;
 import com.kdt.fridge.ingredient.repository.IngredientRepository;
+import com.kdt.fridge.groupmember.entity.FridgeMember;
+import com.kdt.fridge.groupmember.repository.FridgeMemberRepository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -22,29 +24,30 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import com.kdt.fridge.histories.repository.IngredientHistoryRepository;
+
 
 @Service
 public class IngredientService {
 
     private static final Pattern IDEMPOTENCY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9._-]{1,128}");
-
     private final IngredientRepository ingredientRepository;
     private final JdbcTemplate jdbcTemplate;
     private final IngredientConsumptionRequestRepository consumptionRequestRepository;
     private final IngredientHistoryRepository ingredientHistoryRepository;
+    private final FridgeMemberRepository fridgeMemberRepository;
 
     public IngredientService(
             IngredientRepository ingredientRepository,
             JdbcTemplate jdbcTemplate,
             IngredientConsumptionRequestRepository consumptionRequestRepository,
-            IngredientHistoryRepository ingredientHistoryRepository
+            IngredientHistoryRepository ingredientHistoryRepository,
+            FridgeMemberRepository fridgeMemberRepository
     ) {
         this.ingredientRepository = ingredientRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.consumptionRequestRepository = consumptionRequestRepository;
         this.ingredientHistoryRepository = ingredientHistoryRepository;
-
+        this.fridgeMemberRepository = fridgeMemberRepository;
     }
 
     // 식재료 등록 API — 그룹 구성원을 확인한 뒤 새 식재료를 보관 상태로 저장합니다.
@@ -147,11 +150,11 @@ public class IngredientService {
             long userId,
             IngredientUpdateRequest request
     ) {
-        List<String> roles = requireGroupMemberRoles(groupId, userId);
+        FridgeMember member = getRequiredGroupMember(groupId, userId);
         Ingredient ingredient = findIngredientForUpdate(groupId, ingredientId);
 
         boolean canUpdate = ingredient.isShared()
-                ? roles.contains("ADMIN")
+                ? member.isAdmin()
                 : isOwner(ingredient, userId);
 
         if (!canUpdate) {
@@ -185,6 +188,7 @@ public class IngredientService {
 
         ingredient.updateBasicInfo(
                 name, unit, storageType, purchasedAt, expiresAt, notifyDaysBefore);
+        ingredientRepository.flush();
         return IngredientResponse.from(ingredient);
     }
 
@@ -260,12 +264,12 @@ public class IngredientService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        List<String> roles = requireGroupMemberRoles(groupId, userId);
+        FridgeMember member = getRequiredGroupMember(groupId, userId);
         Ingredient ingredient = findIngredientForUpdate(groupId, ingredientId);
 
         if (targetStatus == Status.CONSUMED) {
             requireConsumptionPermission(ingredient, userId);
-        } else if (!isAdminOrPrivateIngredientOwner(roles, ingredient, userId)) {
+        } else if (!isAdminOrPrivateIngredientOwner(member, ingredient, userId)) {
             throw new BusinessException(ErrorCode.INGREDIENT_STATUS_UPDATE_FORBIDDEN);
         }
 
@@ -296,6 +300,7 @@ public class IngredientService {
         }
 
         saveQuantityHistory(ingredientId, userId, action, -currentQuantity, now);
+        ingredientRepository.flush();
         return IngredientResponse.from(ingredient);
     }
 
@@ -320,10 +325,10 @@ public class IngredientService {
             long userId,
             String memo
     ) {
-        List<String> roles = requireGroupMemberRoles(groupId, userId);
+        FridgeMember member = getRequiredGroupMember(groupId, userId);
         Ingredient ingredient = findIngredientForUpdate(groupId, ingredientId);
 
-        if (!isAdminOrPrivateIngredientOwner(roles, ingredient, userId)) {
+        if (!isAdminOrPrivateIngredientOwner(member, ingredient, userId)) {
             throw new BusinessException(ErrorCode.INGREDIENT_MEMO_UPDATE_FORBIDDEN);
         }
 
@@ -340,15 +345,16 @@ public class IngredientService {
             long userId,
             boolean shared
     ) {
-        List<String> roles = requireGroupMemberRoles(groupId, userId);
+        FridgeMember member = getRequiredGroupMember(groupId, userId);
         Ingredient ingredient = findIngredientForUpdate(groupId, ingredientId);
 
-        if (!isAdminOrPrivateIngredientOwner(roles, ingredient, userId)) {
+        if (!isAdminOrPrivateIngredientOwner(member, ingredient, userId)) {
             throw new BusinessException(ErrorCode.INGREDIENT_OWNERSHIP_UPDATE_FORBIDDEN);
         }
 
         if (ingredient.isShared() != shared) {
             ingredient.updateShared(shared);
+            ingredientRepository.flush();
         }
 
         return IngredientResponse.from(ingredient);
@@ -379,33 +385,16 @@ public class IngredientService {
         };
     }
 
-    // 역할 정보가 필요 없는 API에서 그룹 가입 여부를 확인합니다.
     private void requireGroupMember(long groupId, long userId) {
-        Boolean member = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM group_members
-                    WHERE group_id = ? AND user_id = ?
-                )
-                """, Boolean.class, groupId, userId);
-
-        if (!Boolean.TRUE.equals(member)) {
+        if (!fridgeMemberRepository.existsByFridgeIdAndUserId(groupId, userId)) {
             throw new BusinessException(ErrorCode.INGREDIENT_GROUP_MEMBER_REQUIRED);
         }
     }
 
-    // 수정 권한을 판단할 API에 그룹 안에서 사용자가 가진 역할을 돌려줍니다.
-    private List<String> requireGroupMemberRoles(long groupId, long userId) {
-        List<String> roles = jdbcTemplate.queryForList("""
-                SELECT role
-                FROM group_members
-                WHERE group_id = ? AND user_id = ?
-                """, String.class, groupId, userId);
-
-        if (roles.isEmpty()) {
-            throw new BusinessException(ErrorCode.INGREDIENT_GROUP_MEMBER_REQUIRED);
-        }
-        return roles;
+    private FridgeMember getRequiredGroupMember(long groupId, long userId) {
+        return fridgeMemberRepository.findByFridgeIdAndUserId(groupId, userId)
+                .orElseThrow(() ->
+                        new BusinessException(ErrorCode.INGREDIENT_GROUP_MEMBER_REQUIRED));
     }
 
     // 상세·이력 조회에 사용하는 식재료 조회입니다.
@@ -425,11 +414,12 @@ public class IngredientService {
     }
 
     private boolean isAdminOrPrivateIngredientOwner(
-            List<String> roles,
+            FridgeMember member,
             Ingredient ingredient,
             long userId
     ) {
-        return roles.contains("ADMIN") || (!ingredient.isShared() && isOwner(ingredient, userId));
+        return member.isAdmin()
+                || (!ingredient.isShared() && isOwner(ingredient, userId));
     }
 
     // 그룹 구성원 확인을 통과한 뒤, 개인 식재료라면 소유자인지 확인합니다.
