@@ -1,0 +1,93 @@
+### [준비] 로그인 (200) : accessToken, refreshToken 저장
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "jaemin@example.com",
+  "password": "fridge1234!"
+}
+
+> {%
+    client.global.set("accessToken", response.body.data.accessToken);
+    client.global.set("refreshToken", response.body.data.refreshToken);
+%}
+
+### 1. 재발급 성공 (200) : 이전 refreshToken은 oldRefreshToken에 보관, 새 토큰으로 교체
+POST http://localhost:8080/api/v1/auth/reissue
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+> {%
+    client.global.set("oldRefreshToken", client.global.get("refreshToken"));
+    client.global.set("accessToken", response.body.data.accessToken);
+    client.global.set("refreshToken", response.body.data.refreshToken);
+%}
+
+### 2. 새 accessToken으로 내 정보 조회 (200)
+GET http://localhost:8080/api/v1/users/me
+Authorization: Bearer {{accessToken}}
+
+### 3. 이미 교체된 예전 refreshToken 재사용 (401, REFRESH_TOKEN_REUSED) → 이 기기 세션이 끊김
+POST http://localhost:8080/api/v1/auth/reissue
+Content-Type: application/json
+
+{
+  "refreshToken": "{{oldRefreshToken}}"
+}
+
+### 4. 세션이 끊겼으니 최신 refreshToken도 거절 (401, INVALID_REFRESH_TOKEN)
+POST http://localhost:8080/api/v1/auth/reissue
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### 5. 형식이 잘못된 토큰 (401, INVALID_REFRESH_TOKEN)
+POST http://localhost:8080/api/v1/auth/reissue
+Content-Type: application/json
+
+{
+  "refreshToken": "not-a-token"
+}
+
+### 6. accessToken을 refreshToken 자리에 넣음 (401, INVALID_REFRESH_TOKEN)
+POST http://localhost:8080/api/v1/auth/reissue
+Content-Type: application/json
+
+{
+  "refreshToken": "{{accessToken}}"
+}
+
+### [로그아웃 확인] 다시 로그인 (200)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "jaemin@example.com",
+  "password": "fridge1234!"
+}
+
+> {%
+    client.global.set("accessToken", response.body.data.accessToken);
+    client.global.set("refreshToken", response.body.data.refreshToken);
+%}
+
+### 7. 로그아웃 (204)
+POST http://localhost:8080/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}
+
+### 8. 로그아웃한 accessToken으로 조회 (401, UNAUTHORIZED) ← 블랙리스트로 즉시 차단
+GET http://localhost:8080/api/v1/users/me
+Authorization: Bearer {{accessToken}}
+
+### 9. 로그아웃한 기기의 refreshToken으로 재발급 (401, INVALID_REFRESH_TOKEN)
+POST http://localhost:8080/api/v1/auth/reissue
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}

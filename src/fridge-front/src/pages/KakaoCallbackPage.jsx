@@ -26,7 +26,7 @@ export default function KakaoCallbackPage() {
     authApi
       .kakao(code)
       .then((result) => {
-        signIn(result.accessToken);
+        signIn(result);
         navigate(result.nicknameRequired ? '/nickname' : '/fridges', { replace: true });
       })
       .catch(setError);

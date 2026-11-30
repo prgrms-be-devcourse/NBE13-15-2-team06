@@ -33,7 +33,7 @@ export default function LoginPage() {
     setError(null);
     try {
       const result = await authApi.login(email, password);
-      signIn(result.accessToken);
+      signIn(result);
       navigate(result.nicknameRequired ? '/nickname' : location.state?.from ?? '/fridges', { replace: true });
     } catch (e) {
       setError(e);
@@ -48,6 +48,7 @@ export default function LoginPage() {
       <p className="auth__lead">같이 쓰는 냉장고, 뭐가 언제까지인지 한눈에.</p>
 
       {expired && <Notice>로그인이 만료됐습니다. 다시 로그인해 주세요.</Notice>}
+      {location.state?.notice && <Notice>{location.state.notice}</Notice>}
 
       <form className="stack" onSubmit={handleSubmit}>
         <Field label="이메일">
