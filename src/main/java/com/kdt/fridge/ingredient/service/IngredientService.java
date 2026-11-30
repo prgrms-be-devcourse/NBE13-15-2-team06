@@ -20,7 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.data.domain.Sort;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,20 +30,17 @@ public class IngredientService {
 
     private static final Pattern IDEMPOTENCY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9._-]{1,128}");
     private final IngredientRepository ingredientRepository;
-    private final JdbcTemplate jdbcTemplate;
     private final IngredientConsumptionRequestRepository consumptionRequestRepository;
     private final IngredientHistoryRepository ingredientHistoryRepository;
     private final FridgeMemberRepository fridgeMemberRepository;
 
     public IngredientService(
             IngredientRepository ingredientRepository,
-            JdbcTemplate jdbcTemplate,
             IngredientConsumptionRequestRepository consumptionRequestRepository,
             IngredientHistoryRepository ingredientHistoryRepository,
             FridgeMemberRepository fridgeMemberRepository
     ) {
         this.ingredientRepository = ingredientRepository;
-        this.jdbcTemplate = jdbcTemplate;
         this.consumptionRequestRepository = consumptionRequestRepository;
         this.ingredientHistoryRepository = ingredientHistoryRepository;
         this.fridgeMemberRepository = fridgeMemberRepository;
@@ -240,7 +236,8 @@ public class IngredientService {
 
         // 엔티티에 남은 수량을 전달하고, 이력에는 줄어든 양을 음수로 기록합니다.
         ingredient.applyConsumption(remainingQuantity);
-        saveQuantityHistory(ingredientId, userId, "CONSUME", -amount, now);
+        ingredientHistoryRepository.insertQuantityHistory
+                (ingredientId, userId, "CONSUME", -amount, now);
 
 
         ingredientRepository.flush();
@@ -299,7 +296,8 @@ public class IngredientService {
             action = "DISCARD";
         }
 
-        saveQuantityHistory(ingredientId, userId, action, -currentQuantity, now);
+        ingredientHistoryRepository.insertQuantityHistory(
+                ingredientId, userId, action, -currentQuantity, now);
         ingredientRepository.flush();
         return IngredientResponse.from(ingredient);
     }
@@ -427,21 +425,6 @@ public class IngredientService {
         if (!ingredient.isShared() && !isOwner(ingredient, userId)) {
             throw new BusinessException(ErrorCode.INGREDIENT_CONSUMPTION_FORBIDDEN);
         }
-    }
-
-    // 소비·폐기 이력을 식재료 변경과 같은 트랜잭션에서 저장합니다.
-    private void saveQuantityHistory(
-            long ingredientId,
-            long userId,
-            String action,
-            long quantityChange,
-            LocalDateTime createdAt
-    ) {
-        jdbcTemplate.update("""
-                INSERT INTO ingredient_histories
-                    (ingredient_id, user_id, action, quantity_change, created_at)
-                VALUES (?, ?, ?, ?, ?)
-                """, ingredientId, userId, action, quantityChange, createdAt);
     }
 
     private void validateExpirationDate(LocalDate purchasedAt,LocalDate expiresAt) {
