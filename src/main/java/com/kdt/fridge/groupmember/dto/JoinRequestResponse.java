@@ -6,8 +6,22 @@ import com.kdt.fridge.groupmember.entity.JoinRequestStatus;
 import java.time.LocalDateTime;
 
 /**
- * 참여 신청 한 건의 정보를 응답하는 DTO.
- * 신청 생성, 대기 목록 조회, 거절 응답에서 공통으로 사용한다.
+ * <p><b>[학습 순서 8/16]</b> 전체 순서는 package-info.java 참고.
+ *
+ * [응답 DTO] 참여 신청 "한 건"의 정보를 클라이언트에게 돌려줄 때 쓰는 그릇.
+ *
+ * <p>사용되는 곳 (세 군데에서 공통 사용):
+ * <ul>
+ *   <li>참여 신청 직후 → 방금 만들어진 신청 정보</li>
+ *   <li>운영자의 대기 신청 목록 조회 → 이 객체의 리스트</li>
+ *   <li>신청 거절 결과 → 거절된 신청 정보</li>
+ * </ul>
+ *
+ * <p>응답 JSON 예시:
+ * <pre>
+ *   { "requestId": 7, "fridgeId": 10, "fridgeName": "우리집 냉장고", "userId": 5, "nickname": "철수",
+ *     "status": "PENDING", "requestedAt": "2026-11-02T09:00:00", "decidedAt": null }
+ * </pre>
  *
  * @param requestId   참여 신청 ID
  * @param fridgeId    신청 대상 냉장고 ID
@@ -35,8 +49,9 @@ public record JoinRequestResponse(
         LocalDateTime decidedAt
 ) {
     /**
-     * JoinRequest 엔티티를 응답 DTO로 변환한다. 냉장고·사용자 연관 엔티티를 함께 읽으므로
-     * 트랜잭션 안에서 호출해야 LAZY 로딩 문제가 없다.
+     * 엔티티(JoinRequest)를 응답 DTO로 변환한다.
+     * 냉장고 이름, 사용자 닉네임을 꺼내려고 연관 엔티티(LAZY)에 접근하므로
+     * 반드시 트랜잭션 안(서비스 메서드 내부)에서 호출해야 한다.
      */
     public static JoinRequestResponse from(JoinRequest joinRequest) {
         return new JoinRequestResponse(
