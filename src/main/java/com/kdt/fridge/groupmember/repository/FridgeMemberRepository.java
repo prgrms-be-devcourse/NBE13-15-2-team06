@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -87,12 +88,28 @@ public interface FridgeMemberRepository extends JpaRepository<FridgeMember, Long
 
     /**
      * 사용자가 속한 모든 냉장고의 구성원 레코드를 조회한다. ("내 냉장고 목록"을 만들 때 쓰인다.)
+     * 냉장고를 fetch join으로 함께 가져와 멤버마다 냉장고를 따로 조회하지 않는다.
      */
-    List<FridgeMember> findByUserId(Long userId);
+    @Query("select m from FridgeMember m join fetch m.fridge where m.user.id = :userId")
+    List<FridgeMember> findWithFridgeByUserId(@Param("userId") Long userId);
 
     /**
      * 냉장고의 전체 구성원 수를 센다.
      * 탈퇴하려는 사람이 "마지막 한 명"인지(수 == 1) 판단해, 그렇다면 냉장고 자체를 삭제하는 데 쓴다.
      */
     long countByFridgeId(Long fridgeId);
+
+    // 여러 냉장고의 구성원 수를 쿼리 한 번으로 센다. 목록 조회에서 냉장고마다 count를 보내지 않기 위함.
+    @Query("select m.fridge.id as fridgeId, count(m) as memberCount "
+            + "from FridgeMember m where m.fridge.id in :fridgeIds group by m.fridge.id")
+    List<FridgeMemberCount> countByFridgeIds(@Param("fridgeIds") List<Long> fridgeIds);
+
+    interface FridgeMemberCount {
+        Long getFridgeId();
+
+        Long getMemberCount();
+    }
+
+    //알림 전송 확인용 매서드
+    List<FridgeMember> findAllByFridgeIdInAndRole(Collection<Long> fridgeIds, MemberRole role);
 }

@@ -63,7 +63,7 @@ export const ingredientApi = {
 };
 
 export const historyApi = {
-  byGroup: (groupId) => request(`/groups/${groupId}/histories`),
+  byGroup: (groupId, page = 0) => request(`/groups/${groupId}/histories`, { params: { page } }),
 };
 
 export const notificationApi = {

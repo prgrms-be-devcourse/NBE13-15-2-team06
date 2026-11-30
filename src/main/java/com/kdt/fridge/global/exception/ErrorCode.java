@@ -22,6 +22,7 @@ public enum ErrorCode {
     NOTIFICATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, "NOTIFICATION_ACCESS_DENIED", "본인 알림이 아닙니다."),
     NOTIFICATION_SETTING_NOT_FOUND(HttpStatus.NOT_FOUND, "NOTIFICATION_SETTING_NOT_FOUND", "알림 설정이 존재하지 않습니다."),
     NOTIFICATION_GROUP_REQUIRED(HttpStatus.CONFLICT, "NOTIFICATION_GROUP_REQUIRED", "소속된 그룹이 있어야 설정할 수 있습니다."),
+    NOTIFICATION_INVALID_TIME(HttpStatus.BAD_REQUEST,"NOTIFICATION_INVALID_TIME", "입력할 수 없는 알림 시간입니다."),
 
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "PASSWORD_MISMATCH", "현재 비밀번호가 일치하지 않습니다."),
     SAME_PASSWORD(HttpStatus.BAD_REQUEST, "SAME_PASSWORD", "새 비밀번호가 현재 비밀번호와 같습니다."),
@@ -38,6 +39,12 @@ public enum ErrorCode {
     INGREDIENT_CONSUMPTION_FORBIDDEN(
             HttpStatus.FORBIDDEN, "INGREDIENT_CONSUMPTION_FORBIDDEN",
             "이 식재료를 소비할 권한이 없습니다."),
+    INGREDIENT_INVALID_IDEMPOTENCY_KEY(
+            HttpStatus.BAD_REQUEST, "INGREDIENT_INVALID_IDEMPOTENCY_KEY",
+            "요청 키는 영문, 숫자, 점, 밑줄, 하이픈으로 이루어진 1~128자여야 합니다."),
+    INGREDIENT_IDEMPOTENCY_KEY_CONFLICT(
+            HttpStatus.CONFLICT, "INGREDIENT_IDEMPOTENCY_KEY_CONFLICT",
+            "같은 요청 키로 다른 수량을 소비할 수 없습니다."),
     INGREDIENT_NOT_STORED(
             HttpStatus.CONFLICT, "INGREDIENT_NOT_STORED",
             "보관 중인 식재료만 소비할 수 있습니다."),

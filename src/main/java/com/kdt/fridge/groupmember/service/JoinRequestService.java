@@ -10,6 +10,7 @@ import com.kdt.fridge.groupmember.entity.JoinRequest;
 import com.kdt.fridge.groupmember.entity.JoinRequestStatus;
 import com.kdt.fridge.groupmember.repository.FridgeMemberRepository;
 import com.kdt.fridge.groupmember.repository.JoinRequestRepository;
+import com.kdt.fridge.notification.service.NotificationSettingManager;
 import com.kdt.fridge.user.entity.User;
 import com.kdt.fridge.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class JoinRequestService {
     private final FridgeMemberRepository fridgeMemberRepository; // 구성원 DB 접근
     private final UserRepository userRepository;                 // 사용자 DB 접근
     private final FridgeMemberValidator fridgeMemberValidator;   // 권한/상태 검사 도구
+    private final NotificationSettingManager notificationSettingManager; // 알림 설정 관리 (수락 시 새 구성원의 알림 설정 생성)
 
     /**
      * 초대 코드로 참여를 "신청"한다. (신청자는 아직 구성원이 아닌 일반 사용자)
@@ -115,6 +117,7 @@ public class JoinRequestService {
      *   <li>신청서를 APPROVED로 변경 (이미 처리된 신청이면 예외)</li>
      *   <li>[1차 방어] 그 사이 이미 구성원이 됐는지 확인 → 맞으면 ALREADY_FRIDGE_MEMBER</li>
      *   <li>[2차 방어] 구성원 저장. 혹시 동시 요청으로 DB 유니크 제약을 어기면 그 오류도 ALREADY_FRIDGE_MEMBER로 통일</li>
+     *   <li>새 구성원의 이 냉장고 알림 설정 생성</li>
      *   <li>신청 결과 + 새 구성원 정보를 DTO로 묶어 반환</li>
      * </ol>
      *
@@ -152,6 +155,8 @@ public class JoinRequestService {
             throw new BusinessException(ErrorCode.ALREADY_FRIDGE_MEMBER);
         }
 
+        // 새 구성원이 이 냉장고의 알림을 받을 수 있도록 알림 설정을 만든다 (구성원 저장이 성공한 뒤에만 실행)
+        notificationSettingManager.createSetting(joinRequest.getUser().getId(), fridgeId);
         return JoinRequestApproveResponse.of(joinRequest, member);
     }
 

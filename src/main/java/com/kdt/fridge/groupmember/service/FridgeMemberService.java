@@ -7,6 +7,7 @@ import com.kdt.fridge.groupmember.dto.FridgeMemberResponse;
 import com.kdt.fridge.groupmember.entity.FridgeMember;
 import com.kdt.fridge.groupmember.entity.MemberRole;
 import com.kdt.fridge.groupmember.repository.FridgeMemberRepository;
+import com.kdt.fridge.notification.service.NotificationSettingManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +50,7 @@ public class FridgeMemberService {
     private final FridgeMemberRepository fridgeMemberRepository; // 구성원 DB 접근
     private final FridgeMemberValidator fridgeMemberValidator;   // 권한/상태 검사 도구
     private final FridgeGroupRepository fridgeGroupRepository;   // 냉장고 DB 접근 (마지막 사람이 나갈 때 냉장고 삭제용)
+    private final NotificationSettingManager notificationSettingManager; // 알림 설정 관리 (탈퇴·강퇴 시 그 냉장고의 알림 설정 삭제)
 
     /**
      * 냉장고 구성원 목록을 가입 순으로 조회한다. (읽기 전용이라 잠금 불필요)
@@ -93,6 +95,7 @@ public class FridgeMemberService {
         FridgeMember me = fridgeMemberValidator.getMember(fridgeId, loginUserId);
 
         // ③ 마지막 구성원인 경우: 구성원 + 냉장고 삭제 후 종료
+        //    (알림 설정은 냉장고가 지워질 때 DB의 ON DELETE CASCADE로 함께 삭제된다.)
         if (fridgeMemberRepository.countByFridgeId(fridgeId) == 1) {
             // 구성원을 먼저 삭제해야 삭제된 냉장고를 참조한다는 Hibernate 예외가 나지 않는다
             fridgeMemberRepository.delete(me);
@@ -105,15 +108,16 @@ public class FridgeMemberService {
             fridgeMemberValidator.validateNotLastAdmin(fridgeId);
         }
 
-        // ⑤ 모든 검사 통과 → 내 구성원 레코드 삭제
+        // ⑤ 모든 검사 통과 → 내 구성원 레코드 삭제 + 이 냉장고에 대한 내 알림 설정 삭제
         fridgeMemberRepository.delete(me);
+        notificationSettingManager.deleteSetting(loginUserId, fridgeId);
     }
 
     /**
      * 운영자가 다른 구성원을 "강퇴"한다.
      *
      * <p>흐름: 냉장고 잠금 → 요청자가 운영자인지 확인 → 강퇴 대상이 이 냉장고 구성원인지 확인
-     * → 대상이 나 자신이면 거부(CANNOT_KICK_SELF) → 대상 삭제.
+     * → 대상이 나 자신이면 거부(CANNOT_KICK_SELF) → 대상 삭제 + 대상의 알림 설정 삭제.
      * (자기 자신을 내보내고 싶으면 강퇴가 아니라 '탈퇴'를 써야 한다.)
      *
      * @param memberId 강퇴할 대상의 "구성원 레코드 ID" (사용자 ID가 아님)
@@ -134,6 +138,8 @@ public class FridgeMemberService {
         }
 
         fridgeMemberRepository.delete(target);
+        // 강퇴된 사람의 이 냉장고 알림 설정도 함께 삭제 (memberId가 아니라 사용자 ID로 지운다)
+        notificationSettingManager.deleteSetting(target.getUser().getId(), fridgeId);
     }
 
     /**
