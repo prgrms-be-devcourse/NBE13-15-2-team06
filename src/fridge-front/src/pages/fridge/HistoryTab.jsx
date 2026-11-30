@@ -1,12 +1,31 @@
+import { useEffect, useState } from 'react';
 import { historyApi } from '../../api/endpoints';
-import { useLoad } from '../../api/useLoad';
 import { Empty, ErrorNote, Loading } from '../../components/ui';
 import { ACTION_LABEL, formatDateTime } from '../../components/format';
 
 export default function HistoryTab({ fridgeId }) {
-  const { data: histories, error, loading } = useLoad(() => historyApi.byGroup(fridgeId), [fridgeId]);
+  const [histories, setHistories] = useState(null);
+  const [nextPage, setNextPage] = useState(null); // 다음에 불러올 페이지. 없으면 null
+  const [error, setError] = useState(null);
 
-  if (loading && !histories) return <Loading />;
+  const load = async (page, loaded) => {
+    setError(null);
+    try {
+      const data = await historyApi.byGroup(fridgeId, page);
+      setHistories([...loaded, ...data.content]);
+      setNextPage(data.hasNext ? page + 1 : null);
+    } catch (e) {
+      setError(e);
+    }
+  };
+
+  useEffect(() => {
+    setHistories(null);
+    load(0, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fridgeId]);
+
+  if (!histories && !error) return <Loading />;
 
   return (
     <>
@@ -26,6 +45,11 @@ export default function HistoryTab({ fridgeId }) {
           </li>
         ))}
       </ol>
+      {nextPage != null && (
+        <button type="button" className="button button--quiet" onClick={() => load(nextPage, histories ?? [])}>
+          더 보기
+        </button>
+      )}
     </>
   );
 }
