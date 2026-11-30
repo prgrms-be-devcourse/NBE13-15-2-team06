@@ -102,4 +102,23 @@ public class FridgeGroupService {
 
         return InviteCodeResponse.from(fridge);
     }
+
+    // 냉장고 삭제. ADMIN만 가능하다.
+    // 구성원을 먼저 삭제해야 삭제된 냉장고를 참조한다는 Hibernate 예외가 나지 않는다.
+    // 식재료, 식재료 이력, 참여 신청, 알림, 알림 설정은 DB의 ON DELETE CASCADE로 함께 삭제된다.
+    @Transactional
+    public void delete(Long userId, Long fridgeId) {
+        FridgeGroup fridge = fridgeMemberRepository.lockFridgeById(fridgeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FRIDGE_NOT_FOUND));
+
+        FridgeMember member = fridgeMemberRepository.findByFridgeIdAndUserId(fridgeId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FRIDGE_MEMBER));
+
+        if (member.getRole() != MemberRole.ADMIN) {
+            throw new BusinessException(ErrorCode.NOT_FRIDGE_ADMIN);
+        }
+
+        fridgeMemberRepository.deleteAll(fridgeMemberRepository.findAllByFridgeId(fridgeId));
+        fridgeGroupRepository.delete(fridge);
+    }
 }
