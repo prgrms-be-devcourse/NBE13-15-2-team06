@@ -1,0 +1,420 @@
+package com.kdt.fridge.notification.service;
+
+import com.kdt.fridge.global.exception.BusinessException;
+import com.kdt.fridge.global.exception.ErrorCode;
+import com.kdt.fridge.groupmember.repository.FridgeMemberRepository;
+import com.kdt.fridge.notification.dto.*;
+import com.kdt.fridge.notification.entity.Notification;
+import com.kdt.fridge.notification.entity.NotificationSetting;
+import com.kdt.fridge.notification.entity.NotificationType;
+import com.kdt.fridge.notification.repository.NotificationRepository;
+import com.kdt.fridge.notification.repository.NotificationSettingRepository;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class NotificationServiceTest {
+
+    @Mock NotificationRepository notificationRepository;
+    @Mock NotificationSettingRepository notificationSettingRepository;
+    @Mock FridgeMemberRepository fridgeMemberRepository;
+    @Mock ExpiringIngredientReader expiringIngredientReader;
+    @Mock GroupAdminReader groupAdminReader;
+
+    @InjectMocks NotificationService notificationService;
+
+    static final Long USER_ID = 1L;
+    static final Long OTHER_ID = 2L;
+    static final Long GROUP_ID = 10L;
+    static final Long INGREDIENT_ID = 100L;
+    static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
+    static final LocalDate SOON = TODAY.plusDays(3);
+    static final LocalTime HOUR = LocalTime.of(9, 0);
+
+    // ===== 알림 목록 조회 (전체) =====
+
+    @Test
+    @DisplayName("전체 알림 조회 - 정상")
+    void getAllNotifications() {
+        given(notificationRepository.findByUserIdOrderByCreatedAtDesc(USER_ID))
+                .willReturn(List.of(notification(USER_ID), notification(USER_ID)));
+
+        List<NotificationResponse> result = notificationService.getAllNotifications(USER_ID);
+
+        assertThat(result).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("전체 알림 조회 - 알림 없으면 빈 리스트")
+    void getAllNotifications_empty() {
+        given(notificationRepository.findByUserIdOrderByCreatedAtDesc(USER_ID)).willReturn(List.of());
+
+        assertThat(notificationService.getAllNotifications(USER_ID)).isEmpty();
+    }
+
+    // ===== 알림 목록 조회 (그룹별) =====
+
+    @Test
+    @DisplayName("그룹 알림 조회 - 정상")
+    void getGroupNotifications() {
+        given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
+        given(notificationRepository.findByUserIdAndGroupIdOrderByCreatedAtDesc(USER_ID, GROUP_ID))
+                .willReturn(List.of(notification(USER_ID)));
+
+        assertThat(notificationService.getGroupNotifications(USER_ID, GROUP_ID)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("그룹 알림 조회 - 그룹원 아님")
+    void getGroupNotifications_notMember() {
+        given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(false);
+
+        assertBusiness(() -> notificationService.getGroupNotifications(USER_ID, GROUP_ID),
+                ErrorCode.NOT_FRIDGE_MEMBER);
+        verify(notificationRepository, never()).findByUserIdAndGroupIdOrderByCreatedAtDesc(anyLong(), anyLong());
+    }
+
+    // ===== 알림 읽음 처리 =====
+
+    @Test
+    @DisplayName("읽음 처리 - 정상")
+    void markAsRead() {
+        Notification notification = mock(Notification.class);
+        given(notification.getUserId()).willReturn(USER_ID);
+        given(notificationRepository.findById(1L)).willReturn(Optional.of(notification));
+
+        notificationService.markNotificationAsRead(USER_ID, 1L);
+
+        verify(notification).markAsRead();
+    }
+
+    @Test
+    @DisplayName("읽음 처리 - 없는 알림")
+    void markAsRead_notFound() {
+        given(notificationRepository.findById(1L)).willReturn(Optional.empty());
+
+        assertBusiness(() -> notificationService.markNotificationAsRead(USER_ID, 1L),
+                ErrorCode.NOTIFICATION_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("읽음 처리 - 소유자 다름")
+    void markAsRead_denied() {
+        Notification notification = mock(Notification.class);
+        given(notification.getUserId()).willReturn(OTHER_ID);
+        given(notificationRepository.findById(1L)).willReturn(Optional.of(notification));
+
+        assertBusiness(() -> notificationService.markNotificationAsRead(USER_ID, 1L),
+                ErrorCode.NOTIFICATION_ACCESS_DENIED);
+        verify(notification, never()).markAsRead();
+    }
+
+    // ===== 그룹 알림 설정 조회 =====
+
+    @Test
+    @DisplayName("설정 조회 - 정상")
+    void getSetting() {
+        given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
+        given(notificationSettingRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID))
+                .willReturn(Optional.of(new NotificationSetting(USER_ID, GROUP_ID)));
+
+        assertThat(notificationService.getGroupNotificationSetting(USER_ID, GROUP_ID)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("설정 조회 - 세팅 없음")
+    void getSetting_notFound() {
+        given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
+        given(notificationSettingRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID)).willReturn(Optional.empty());
+
+        assertBusiness(() -> notificationService.getGroupNotificationSetting(USER_ID, GROUP_ID),
+                ErrorCode.NOTIFICATION_SETTING_NOT_FOUND);
+    }
+
+    // ===== 그룹 알림 설정 변경 =====
+
+    @Test
+    @DisplayName("설정 변경 - 정상")
+    void updateSetting() {
+        NotificationSetting setting = new NotificationSetting(USER_ID, GROUP_ID);
+        given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
+        given(notificationSettingRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID)).willReturn(Optional.of(setting));
+
+        notificationService.updateNotificationSetting(USER_ID, GROUP_ID, new NotificationSettingRequest(false, false));
+
+        assertThat(setting.isEnabled()).isFalse();
+        assertThat(setting.isReceiveOthers()).isFalse();
+    }
+
+    @Test
+    @DisplayName("설정 변경 - 세팅 없음")
+    void updateSetting_notFound() {
+        given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
+        given(notificationSettingRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID)).willReturn(Optional.empty());
+
+        assertBusiness(() -> notificationService.updateNotificationSetting(
+                        USER_ID, GROUP_ID, new NotificationSettingRequest(false, false)),
+                ErrorCode.NOTIFICATION_SETTING_NOT_FOUND);
+    }
+
+    // ===== 알림 시간 조회 =====
+
+    @Test
+    @DisplayName("시간 조회 - 정상")
+    void getTime() {
+        NotificationSetting setting = new NotificationSetting(USER_ID, GROUP_ID);
+        setting.updateTime(LocalTime.of(20, 0));
+        given(notificationSettingRepository.findFirstByUserId(USER_ID)).willReturn(Optional.of(setting));
+
+        assertThat(notificationService.getNotificationTime(USER_ID).notifyTime()).isEqualTo(LocalTime.of(20, 0));
+    }
+
+    @Test
+    @DisplayName("시간 조회 - 세팅 없으면 기본값 09:00")
+    void getTime_default() {
+        given(notificationSettingRepository.findFirstByUserId(USER_ID)).willReturn(Optional.empty());
+
+        assertThat(notificationService.getNotificationTime(USER_ID).notifyTime()).isEqualTo(LocalTime.of(9, 0));
+    }
+
+    // ===== 알림 시간 변경 =====
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(notificationService, "timeUnitMinutes", 60);
+    }
+
+    @Test
+    @DisplayName("시간 변경 - 모든 그룹 설정 변경")
+    void updateTime() {
+        NotificationSetting s1 = new NotificationSetting(USER_ID, GROUP_ID);
+        NotificationSetting s2 = new NotificationSetting(USER_ID, 20L);
+        given(notificationSettingRepository.findAllByUserId(USER_ID)).willReturn(List.of(s1, s2));
+        LocalTime newTime = LocalTime.of(21, 0);
+
+        NotificationTimeResponse result =
+                notificationService.updateNotificationTime(USER_ID, new NotificationTimeRequest(newTime));
+
+        assertThat(s1.getNotifyTime()).isEqualTo(newTime);
+        assertThat(s2.getNotifyTime()).isEqualTo(newTime);
+        assertThat(result.notifyTime()).isEqualTo(newTime);
+    }
+
+    @Test
+    @DisplayName("시간 변경 - 세팅 없음")
+    void updateTime_empty() {
+        given(notificationSettingRepository.findAllByUserId(USER_ID)).willReturn(List.of());
+
+        assertBusiness(() -> notificationService.updateNotificationTime(
+                        USER_ID, new NotificationTimeRequest(LocalTime.of(21, 0))),
+                ErrorCode.NOTIFICATION_GROUP_REQUIRED);
+    }
+
+    // ===== 설정 생성 / 삭제 =====
+
+    @Test
+    @DisplayName("설정 생성 - 이미 있으면 저장 안 함")
+    void createSetting_exists() {
+        given(notificationSettingRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID))
+                .willReturn(Optional.of(new NotificationSetting(USER_ID, GROUP_ID)));
+
+        notificationService.createSetting(USER_ID, GROUP_ID);
+
+        verify(notificationSettingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("설정 생성 - 기존 시간 없으면 09:00")
+    void createSetting_default() {
+        given(notificationSettingRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID)).willReturn(Optional.empty());
+        given(notificationSettingRepository.findFirstByUserId(USER_ID)).willReturn(Optional.empty());
+        given(notificationSettingRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+
+        notificationService.createSetting(USER_ID, GROUP_ID);
+
+        ArgumentCaptor<NotificationSetting> captor = ArgumentCaptor.forClass(NotificationSetting.class);
+        verify(notificationSettingRepository).save(captor.capture());
+        assertThat(captor.getValue().getNotifyTime()).isEqualTo(LocalTime.of(9, 0));
+    }
+
+    @Test
+    @DisplayName("설정 생성 - 기존 시간 복사")
+    void createSetting_copyTime() {
+        NotificationSetting existing = new NotificationSetting(USER_ID, 20L);
+        existing.updateTime(LocalTime.of(21, 0));
+        given(notificationSettingRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID)).willReturn(Optional.empty());
+        given(notificationSettingRepository.findFirstByUserId(USER_ID)).willReturn(Optional.of(existing));
+        given(notificationSettingRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+
+        notificationService.createSetting(USER_ID, GROUP_ID);
+
+        ArgumentCaptor<NotificationSetting> captor = ArgumentCaptor.forClass(NotificationSetting.class);
+        verify(notificationSettingRepository).save(captor.capture());
+        assertThat(captor.getValue().getNotifyTime()).isEqualTo(LocalTime.of(21, 0));
+    }
+
+    @Test
+    @DisplayName("설정 삭제")
+    void deleteSetting() {
+        notificationService.deleteSetting(USER_ID, GROUP_ID);
+
+        verify(notificationSettingRepository).deleteByUserIdAndGroupId(USER_ID, GROUP_ID);
+    }
+
+    // ===== 알림 생성 =====
+
+    @Test
+    @DisplayName("알림 생성 - 값 그대로 저장")
+    void createNotification() {
+        notificationService.createNotification(USER_ID, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg");
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getUserId()).isEqualTo(USER_ID);
+        assertThat(captor.getValue().getType()).isEqualTo(NotificationType.EXPIRED);
+    }
+
+    // ===== 스케줄러 알림 처리 =====
+
+    @Test
+    @DisplayName("스케줄러 - 재료 없으면 종료")
+    void send_noIngredients() {
+        given(expiringIngredientReader.findStoredByExpiresAtIn(any())).willReturn(List.of());
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        verify(notificationSettingRepository, never()).findAllByGroupIdInAndEnabledTrueAndNotifyTime(any(), any());
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("스케줄러 - 설정 없으면 종료")
+    void send_noSettings() {
+        given(expiringIngredientReader.findStoredByExpiresAtIn(any())).willReturn(List.of(ingredient(USER_ID, TODAY)));
+        given(notificationSettingRepository.findAllByGroupIdInAndEnabledTrueAndNotifyTime(any(), eq(HOUR)))
+                .willReturn(List.of());
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        verify(groupAdminReader, never()).findAdminIdsByGroupIds(any());
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("스케줄러 - 오늘 만료, 주인에게 EXPIRED")
+    void send_ownerExpired() {
+        stubSend(List.of(ingredient(USER_ID, TODAY)),
+                List.of(new NotificationSetting(USER_ID, GROUP_ID)),
+                Map.of());
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        List<Notification> saved = captureSaved(1);
+        assertThat(saved.get(0).getUserId()).isEqualTo(USER_ID);
+        assertThat(saved.get(0).getType()).isEqualTo(NotificationType.EXPIRED);
+    }
+
+    @Test
+    @DisplayName("스케줄러 - 임박, receiveOthers 켠 관리자에게 EXPIRING_SOON")
+    void send_adminSoon() {
+        stubSend(List.of(ingredient(OTHER_ID, SOON)),
+                List.of(new NotificationSetting(USER_ID, GROUP_ID)),
+                Map.of(GROUP_ID, Set.of(USER_ID)));
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        List<Notification> saved = captureSaved(1);
+        assertThat(saved.get(0).getUserId()).isEqualTo(USER_ID);
+        assertThat(saved.get(0).getType()).isEqualTo(NotificationType.EXPIRING_SOON);
+    }
+
+    @Test
+    @DisplayName("스케줄러 - receiveOthers 끈 관리자는 안 받음")
+    void send_adminOff() {
+        NotificationSetting adminSetting = new NotificationSetting(USER_ID, GROUP_ID);
+        adminSetting.updateSetting(true, false);
+        stubSend(List.of(ingredient(OTHER_ID, TODAY)),
+                List.of(adminSetting),
+                Map.of(GROUP_ID, Set.of(USER_ID)));
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("스케줄러 - 주인과 관리자 각각 받음")
+    void send_ownerAndAdmin() {
+        stubSend(List.of(ingredient(OTHER_ID, TODAY)),
+                List.of(new NotificationSetting(USER_ID, GROUP_ID), new NotificationSetting(OTHER_ID, GROUP_ID)),
+                Map.of(GROUP_ID, Set.of(USER_ID)));
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        List<Notification> saved = captureSaved(2);
+        assertThat(saved).extracting(Notification::getUserId).containsExactlyInAnyOrder(USER_ID, OTHER_ID);
+    }
+
+    @Test
+    @DisplayName("스케줄러 - 주인이 관리자면 1건만")
+    void send_ownerIsAdmin() {
+        stubSend(List.of(ingredient(USER_ID, TODAY)),
+                List.of(new NotificationSetting(USER_ID, GROUP_ID)),
+                Map.of(GROUP_ID, Set.of(USER_ID)));
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        captureSaved(1);
+    }
+
+    // ===== 헬퍼 =====
+
+    private Notification notification(Long userId) {
+        return new Notification(userId, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg");
+    }
+
+    private ExpiringIngredient ingredient(Long ownerId, LocalDate expiresAt) {
+        return new ExpiringIngredient(INGREDIENT_ID, GROUP_ID, ownerId, "우유", expiresAt);
+    }
+
+    private void stubSend(List<ExpiringIngredient> ingredients,
+                          List<NotificationSetting> settings,
+                          Map<Long, Set<Long>> adminMap) {
+        given(expiringIngredientReader.findStoredByExpiresAtIn(any())).willReturn(ingredients);
+        given(notificationSettingRepository.findAllByGroupIdInAndEnabledTrueAndNotifyTime(any(), eq(HOUR)))
+                .willReturn(settings);
+        given(groupAdminReader.findAdminIdsByGroupIds(any())).willReturn(adminMap);
+    }
+
+    private List<Notification> captureSaved(int times) {
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository, times(times)).save(captor.capture());
+        return captor.getAllValues();
+    }
+
+    private void assertBusiness(ThrowingCallable call, ErrorCode errorCode) {
+        assertThatThrownBy(call)
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(errorCode);
+    }
+}

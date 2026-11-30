@@ -17,7 +17,7 @@ public class NotificationScheduler {
     private final NotificationService notificationService;
 
     //임박 알림 날짜 기준 받아오기
-    @Value("${notification.scheduler.soon-day}")
+    @Value("${notification.scheduler.expiring-soon-days}")
     private int soonDays;
 
     //시간대 변수
