@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Sort;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,4 +50,7 @@ public interface IngredientRepository extends JpaRepository<Ingredient,Long> {
     List<Ingredient> findAllByGroupIdAndNameContainingAndExpiresAtBetween(
             Long groupId,String keyword,LocalDate from,LocalDate to,Sort sort
     );
+
+    //알림 매서드 확인용
+    List<Ingredient> findAllByStatusAndExpiresAtIn(String status, Collection<LocalDate> expiresAts);
 }

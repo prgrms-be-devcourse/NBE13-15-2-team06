@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -88,4 +89,7 @@ public interface FridgeMemberRepository extends JpaRepository<FridgeMember, Long
 
         Long getMemberCount();
     }
+
+    //알림 전송 확인용 매서드
+    List<FridgeMember> findAllByFridgeIdInAndRole(Collection<Long> fridgeIds, MemberRole role);
 }
