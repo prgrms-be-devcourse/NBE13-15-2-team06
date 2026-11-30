@@ -8,12 +8,12 @@ import com.kdt.fridge.ingredient.entity.Ingredient;
 import com.kdt.fridge.ingredient.repository.IngredientConsumptionRequestRepository;
 import com.kdt.fridge.ingredient.repository.IngredientConsumptionRequestRepository.CompletedRequest;
 import com.kdt.fridge.ingredient.repository.IngredientRepository;
+import com.kdt.fridge.groupmember.repository.FridgeMemberRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -23,10 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class IngredientServiceTest {
@@ -40,13 +37,13 @@ class IngredientServiceTest {
     private IngredientRepository ingredientRepository;
 
     @Mock
-    private JdbcTemplate jdbcTemplate;
-
-    @Mock
     private IngredientConsumptionRequestRepository consumptionRequestRepository;
 
     @Mock
     private IngredientHistoryRepository ingredientHistoryRepository;
+
+    @Mock
+    private FridgeMemberRepository fridgeMemberRepository;
 
     private IngredientService ingredientService;
     private Ingredient ingredient;
@@ -55,9 +52,9 @@ class IngredientServiceTest {
     void setUp() {
         ingredientService = new IngredientService(
                 ingredientRepository,
-                jdbcTemplate,
                 consumptionRequestRepository,
-                ingredientHistoryRepository
+                ingredientHistoryRepository,
+                fridgeMemberRepository
         );
 
         ingredient = new Ingredient(
@@ -65,12 +62,8 @@ class IngredientServiceTest {
                 true, null, null, null, "STORED", null
         );
 
-        when(jdbcTemplate.queryForObject(
-                contains("FROM group_members"),
-                eq(Boolean.class),
-                eq(GROUP_ID),
-                eq(USER_ID)
-        )).thenReturn(true);
+        when(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID,USER_ID))
+                .thenReturn(true);
 
         when(ingredientRepository.findForUpdate(INGREDIENT_ID, GROUP_ID))
                 .thenReturn(Optional.of(ingredient));
@@ -107,10 +100,7 @@ class IngredientServiceTest {
         assertEquals(5L, ingredient.getQuantity());
         assertEquals("STORED", ingredient.getStatus());
 
-        verify(jdbcTemplate, never()).update(
-                contains("INSERT INTO ingredient_histories"),
-                any(Object[].class)
-        );
+        verifyNoInteractions(ingredientHistoryRepository);
     }
 
     @Test
@@ -144,18 +134,14 @@ class IngredientServiceTest {
 
         assertEquals(ErrorCode.INGREDIENT_IDEMPOTENCY_KEY_CONFLICT, exception.getErrorCode());
         assertEquals(5L, ingredient.getQuantity());
-        verify(jdbcTemplate, never()).update(
-                contains("INSERT INTO ingredient_histories"),
-                any(Object[].class)
-        );
+        verifyNoInteractions(ingredientHistoryRepository);
         verify(consumptionRequestRepository, never()).save(
                 eq(GROUP_ID), eq(INGREDIENT_ID), eq(USER_ID), eq(key), eq(1L), any(IngredientResponse.class)
         );
     }
 
     private void verifyConsumptionHistory(long quantityChange) {
-        verify(jdbcTemplate).update(
-                contains("INSERT INTO ingredient_histories"),
+        verify(ingredientHistoryRepository).insertQuantityHistory(
                 eq(INGREDIENT_ID),
                 eq(USER_ID),
                 eq("CONSUME"),

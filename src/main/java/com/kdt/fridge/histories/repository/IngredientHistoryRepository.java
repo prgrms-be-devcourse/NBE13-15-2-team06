@@ -6,7 +6,9 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface IngredientHistoryRepository extends JpaRepository<IngredientHistory, Long> {
@@ -33,5 +35,20 @@ public interface IngredientHistoryRepository extends JpaRepository<IngredientHis
         """)
     List<com.kdt.fridge.ingredient.dto.IngredientHistoryResponse> findResponsesByIngredientId(
             @Param("ingredientId") long ingredientId
+    );
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO ingredient_histories
+                 (ingredient_id,user_id,action,quantity_change,created_at)
+            VALUES
+                 (:ingredientId,:userId,:action,:quantityChange,:createdAt)
+            """,nativeQuery = true)
+    void insertQuantityHistory(
+            @Param("ingredientId") long ingredientId,
+            @Param("userId") long userId,
+            @Param("action") String action,
+            @Param("quantityChange") long quantityChange,
+            @Param("createdAt") LocalDateTime createdAt
     );
 }
