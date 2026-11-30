@@ -1,6 +1,8 @@
 package com.kdt.fridge.histories.repository;
 
 import com.kdt.fridge.histories.entity.IngredientHistory;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -9,8 +11,16 @@ import java.util.List;
 
 public interface IngredientHistoryRepository extends JpaRepository<IngredientHistory, Long> {
 
-    // 냉장고에 속한 모든 식재료의 변경 이력, 최신순
-    List<IngredientHistory> findByIngredientGroupIdOrderByCreatedAtDesc(Long groupId);
+    // 냉장고에 속한 식재료의 변경 이력 한 페이지
+    @Query("""
+        SELECT h
+        FROM IngredientHistory h
+        JOIN FETCH h.ingredient i
+        LEFT JOIN FETCH h.user
+        WHERE i.groupId = :groupId
+        ORDER BY h.createdAt DESC, h.id DESC
+        """)
+    Slice<IngredientHistory> findSliceByGroupId(@Param("groupId") Long groupId, Pageable pageable);
 
     @Query("""
         SELECT new com.kdt.fridge.ingredient.dto.IngredientHistoryResponse(
