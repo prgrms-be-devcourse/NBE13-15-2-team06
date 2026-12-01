@@ -58,7 +58,7 @@ React 개발 서버는 `/api` 요청을 Spring Boot 서버로 전달합니다. S
 
 ![냉장고를 부탁해 ERD](docs/erd.png)
 
-첨부된 설계 이미지 이후에 `notifications.expires_at`과 알림 중복 방지용 유니크 키가 추가되었습니다. 현재 테이블 정의는 [schema.sql](src/main/resources/db/schema.sql)에서 확인할 수 있습니다.
+ERD는 [schema.sql](src/main/resources/db/schema.sql)의 테이블 9개와 기본 키, 외래 키, 유니크 제약을 표시합니다. `notifications.updated_at`은 `DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP`이며, `expires_at`은 사용자·식재료·알림 유형과 함께 알림 중복 방지용 유니크 키에 포함됩니다.
 
 ## API 문서
 
@@ -118,6 +118,16 @@ npm run dev
 ### 테스트
 
 프로젝트 루트에서 `./gradlew test`를 실행합니다. Windows PowerShell에서는 `.\gradlew.bat test`를 사용합니다. 전체 애플리케이션 컨텍스트를 로드하는 테스트에는 위의 로컬 백엔드 설정이 필요합니다.
+
+## 팀원 및 담당 역할
+
+| 팀원 | 담당 영역 | 주요 구현 |
+| --- | --- | --- |
+| [@lasldl](https://github.com/lasldl) | 인증·사용자, 프론트엔드 | 이메일·카카오 로그인, 사용자 프로필, JWT 발급·재발급·로그아웃, 공통 응답·예외 처리, React 화면과 API 연결 |
+| [@rojuncha](https://github.com/rojuncha) | 냉장고 그룹, 냉장고별 변경 이력 | 냉장고 생성·조회·수정, 초대 코드, 냉장고 단위 변경 이력 조회·페이징, Swagger 설정 |
+| [@sunghun1101](https://github.com/sunghun1101) | 그룹 구성원, 가입 신청 | 구성원 조회·역할 변경·제외·탈퇴, 가입 신청 승인·거절, 관리자 냉장고 삭제 |
+| [@hsubin756-pixel](https://github.com/hsubin756-pixel) | 식재료, 식재료별 변경 이력 | 식재료 등록·조회·수정, 검색·정렬·임박 조회, 소비·폐기·공용 여부 변경, 식재료 단위 변경 이력, 소비 중복 차감 방지 |
+| [@nananatr1231](https://github.com/nananatr1231) | 유통기한 알림 | 유통기한 알림 스케줄러, 알림 설정·조회·읽음 처리, 알림 중복 생성 방지 |
 
 ## 협업 방식
 
