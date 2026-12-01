@@ -11,6 +11,9 @@ import com.kdt.fridge.notification.repository.NotificationRepository;
 import com.kdt.fridge.notification.repository.NotificationSettingRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,15 +36,29 @@ public class NotificationService implements NotificationSettingManager {
 
     //알림 목록 조회 (전체)
     @Transactional(readOnly = true)
-    public List<NotificationResponse> getAllNotifications(Long userId){
-        return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId).stream().map(NotificationResponse::from).toList();
+    public NotificationPageResponse getAllNotifications(Long userId, Pageable pageable) {
+        return NotificationPageResponse.from(
+                notificationRepository
+                        .findByUserId(userId, limitPageSize(pageable))
+                        .map(NotificationResponse::from));
     }
 
     //알림 목록 조회 (그룹별)
     @Transactional(readOnly = true)
-    public List<NotificationResponse> getGroupNotifications(Long userId, Long groupId){
+    public NotificationPageResponse getGroupNotifications(Long userId, Long groupId, Pageable pageable) {
         validateGroupMember(userId, groupId);
-        return notificationRepository.findByUserIdAndGroupIdOrderByCreatedAtDesc(userId,groupId).stream().map(NotificationResponse::from).toList();
+        return NotificationPageResponse.from(
+                notificationRepository
+                        .findByUserIdAndGroupId(userId,groupId, limitPageSize(pageable))
+                        .map(NotificationResponse::from));
+    }
+
+    //알림 목록 조회 페이지 상한 걸기
+    @Value("${notification.paging.max-page-size}")
+    private int maxPageSize;
+
+    private Pageable limitPageSize(Pageable pageable) {
+        return PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), maxPageSize), pageable.getSort());
     }
 
     //그룹원 여부 확인 내부 매서드
