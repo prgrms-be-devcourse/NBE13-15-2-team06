@@ -285,7 +285,7 @@ class NotificationServiceTest {
     @Test
     @DisplayName("알림 생성 - 값 그대로 저장")
     void createNotification() {
-        notificationService.createNotification(USER_ID, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg");
+        notificationService.createNotification(USER_ID, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg",LocalDate.of(2026, 12, 1));
 
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
         verify(notificationRepository).save(captor.capture());
@@ -389,7 +389,7 @@ class NotificationServiceTest {
     // ===== 헬퍼 =====
 
     private Notification notification(Long userId) {
-        return new Notification(userId, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg");
+        return new Notification(userId, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg",LocalDate.of(2026, 12, 1));
     }
 
     private ExpiringIngredient ingredient(Long ownerId, LocalDate expiresAt) {

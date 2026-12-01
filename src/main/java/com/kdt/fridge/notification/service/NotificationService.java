@@ -126,8 +126,8 @@ public class NotificationService implements NotificationSettingManager {
 
     //알림 생성 매서드
     @Transactional
-    public void createNotification(Long userId, Long groupId, Long ingredientId, NotificationType type, String message){
-        Notification notification = new Notification(userId, groupId, ingredientId, type, message);
+    public void createNotification(Long userId, Long groupId, Long ingredientId, NotificationType type, String message, LocalDate expiresAt){
+        Notification notification = new Notification(userId, groupId, ingredientId, type, message, expiresAt);
         notificationRepository.save(notification);
     }
 
@@ -145,6 +145,16 @@ public class NotificationService implements NotificationSettingManager {
         List<NotificationSetting> settings = notificationSettingRepository
                 .findAllByGroupIdInAndEnabledTrueAndNotifyTime(groupIds, currentHour);
         if (settings.isEmpty()) return;
+
+        //보낸 기록 Set
+        Set<Long> ingredientIds = ingredients.stream()
+                .map(ExpiringIngredient::ingredientId)
+                .collect(Collectors.toSet());
+
+        List<Notification> notificationList = notificationRepository.findByIngredientIdInAndExpiresAtIn(ingredientIds,List.of(today, soonDate));
+        Set<NotificationKey> historySet = notificationList.stream()
+                .map(n-> new NotificationKey(n.getUserId(), n.getIngredientId(), n.getType(), n.getExpiresAt()))
+                .collect(Collectors.toSet());
 
         // groupId -> (userId -> 설정)
         Map<Long, Map<Long, NotificationSetting>> settingMap = settings.stream()
@@ -178,9 +188,21 @@ public class NotificationService implements NotificationSettingManager {
                     : ingredient.name() + "의 유통기한이 " + ingredient.expiresAt() + "까지예요.";
 
             for (Long userId : receivers) {
-                createNotification(userId, ingredient.groupId(), ingredient.ingredientId(), type, message);
+                //이미 존재하는 알림인지 키를 통해 확인하고 있으면 패스
+                NotificationKey newKey = new NotificationKey(userId, ingredient.ingredientId(), type, ingredient.expiresAt());
+                if (historySet.contains(newKey)){continue;}
+                createNotification(userId, ingredient.groupId(), ingredient.ingredientId(), type, message, ingredient.expiresAt());
             }
         }
+    }
+
+    //중복 확인을 위해 내부 레코드
+    private record NotificationKey(
+            Long userId,
+            Long ingredientId,
+            NotificationType type,
+            LocalDate expiresAt
+    ) {
     }
 
 }

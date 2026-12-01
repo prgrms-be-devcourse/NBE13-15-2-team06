@@ -88,10 +88,15 @@ CREATE TABLE notifications (
                                type VARCHAR(30) NOT NULL,
                                message VARCHAR(255) COLLATE utf8mb4_bin NULL,
                                is_read BOOLEAN NOT NULL DEFAULT FALSE,
+                               expires_at DATE NOT NULL,
                                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
                                PRIMARY KEY (id),
+                               UNIQUE KEY uk_notifications_user_ingredient_type_expires (user_id, ingredient_id, type, expires_at),
+                               KEY idx_notifications_user_id (user_id, id),
+                               KEY idx_notifications_user_group_id (user_id, group_id, id),
+                               KEY idx_notifications_created_at (created_at),
                                CONSTRAINT fk_notifications_user
                                    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE, #부모 삭제시 자식도
                                CONSTRAINT fk_notifications_group

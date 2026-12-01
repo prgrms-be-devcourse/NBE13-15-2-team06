@@ -3,6 +3,7 @@ package com.kdt.fridge.notification.dto;
 import com.kdt.fridge.notification.entity.NotificationType;
 import com.kdt.fridge.notification.entity.Notification;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public record NotificationResponse(
@@ -12,7 +13,8 @@ public record NotificationResponse(
         Long groupId,
         Long ingredientId,
         Boolean isRead,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        LocalDate expiresAt
 ) {
     public static NotificationResponse from(Notification notification) {
         return new NotificationResponse(
@@ -22,7 +24,8 @@ public record NotificationResponse(
                 notification.getGroupId(),
                 notification.getIngredientId(),
                 notification.isRead(),
-                notification.getCreatedAt()
+                notification.getCreatedAt(),
+                notification.getExpiresAt()
         );
     }
 }
