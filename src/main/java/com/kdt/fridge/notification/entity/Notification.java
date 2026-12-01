@@ -6,8 +6,10 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
+
 @Entity
-@Table(name="notifications")
+@Table(name = "notifications", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "ingredient_id", "type", "expires_at"}))
 @Getter
 @NoArgsConstructor(access= AccessLevel.PROTECTED)
 public class Notification extends BaseTimeEntity {
@@ -35,16 +37,20 @@ public class Notification extends BaseTimeEntity {
     @Column(nullable = false)
     private boolean isRead;
 
+    @Column(nullable = false)
+    private LocalDate expiresAt;
+
     // createdAt, updatedAt은 BaseTimeEntity에서 상속
 
     //생성자
-    public Notification(Long userId, Long groupId, Long ingredientId, NotificationType type, String message) {
+    public Notification(Long userId, Long groupId, Long ingredientId, NotificationType type, String message, LocalDate expiresAt) {
         this.userId = userId;
         this.groupId = groupId;
         this.ingredientId = ingredientId;
         this.type = type;
         this.message = message;
         this.isRead = false;
+        this.expiresAt = expiresAt;
     }
 
     //읽음 처리 매서드
