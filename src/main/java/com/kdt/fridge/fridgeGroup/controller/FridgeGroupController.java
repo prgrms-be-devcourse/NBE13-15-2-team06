@@ -70,4 +70,13 @@ public class FridgeGroupController {
         InviteCodeResponse response = fridgeGroupService.getInviteCode(userId, fridgeId);
         return ApiResponse.of(HttpStatus.OK, "초대 코드를 조회했습니다", response);
     }
+
+    // 냉장고 삭제 (ADMIN)
+    @Operation(summary = "냉장고 삭제", description = "운영자(ADMIN)만 가능. 구성원, 참여 신청, 식재료, 알림도 함께 삭제")
+    @DeleteMapping("/{fridgeId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@AuthenticationPrincipal Long userId,
+                       @PathVariable Long fridgeId) {
+        fridgeGroupService.delete(userId, fridgeId);
+    }
 }

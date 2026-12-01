@@ -34,17 +34,19 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('auth:expired', onExpired);
   }, []);
 
-  const signIn = useCallback((accessToken) => {
-    tokenStore.set(accessToken);
+  // 로그인·카카오 로그인 응답(accessToken, refreshToken이 들어 있음)을 그대로 받는다.
+  const signIn = useCallback((tokens) => {
+    tokenStore.set(tokens);
     setExpired(false);
-    setToken(accessToken);
+    setToken(tokens.accessToken);
   }, []);
 
   const signOut = useCallback(async () => {
     try {
       await authApi.logout();
     } catch {
-      // 서버 응답과 상관없이 토큰은 버린다. 서버는 토큰을 기억하지 않는다.
+      // 서버가 이 기기의 Refresh Token을 지우고 Access Token을 즉시 막는다.
+      // 요청이 실패해도 브라우저의 토큰은 버린다.
     }
     tokenStore.clear();
     setToken(null);
@@ -52,9 +54,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ token, me, expired, signIn, signOut, refreshMe }}>
-      {children}
-    </AuthContext.Provider>
+      <AuthContext.Provider value={{ token, me, expired, signIn, signOut, refreshMe }}>
+        {children}
+      </AuthContext.Provider>
   );
 }
 

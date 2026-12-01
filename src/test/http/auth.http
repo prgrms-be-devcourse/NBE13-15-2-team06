@@ -7,7 +7,7 @@ Content-Type: application/json
   "password": "fridge1234!"
 }
 
-### 회원가입 - 비밀번호 규칙 위반 (400, COMMON_001)
+### 회원가입 - 비밀번호 규칙 위반 (400, INVALID_INPUT)
 POST http://localhost:8080/api/v1/auth/signup
 Content-Type: application/json
 
@@ -29,7 +29,7 @@ Content-Type: application/json
     client.global.set("accessToken", response.body.data.accessToken);
 %}
 
-### 로그인 - 비밀번호 틀림 (401, AUTH_001)
+### 로그인 - 비밀번호 틀림 (401, LOGIN_FAILED)
 POST http://localhost:8080/api/v1/auth/login
 Content-Type: application/json
 
@@ -38,7 +38,7 @@ Content-Type: application/json
   "password": "wrong1234!"
 }
 
-### 토큰 없이 호출 (401, AUTH_002)
+### 토큰 없이 호출 (401, UNAUTHORIZED)
 GET http://localhost:8080/api/v1/users/me
 
 ### 토큰 넣고 호출 (지금은 404, U-05 만들면 200)
@@ -54,7 +54,7 @@ Content-Type: application/json
   "nickname": "재민"
 }
 
-### 닉네임 설정 - 형식 위반 (400, COMMON_001)
+### 닉네임 설정 - 형식 위반 (400, INVALID_INPUT)
 PATCH http://localhost:8080/api/v1/users/me/nickname
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
@@ -85,7 +85,7 @@ Content-Type: application/json
     client.global.set("accessToken2", response.body.data.accessToken);
 %}
 
-### 두 번째 계정이 같은 닉네임 설정 - 중복 (409, USER_003)
+### 두 번째 계정이 같은 닉네임 설정 - 중복 (409, DUPLICATE_NICKNAME)
 PATCH http://localhost:8080/api/v1/users/me/nickname
 Authorization: Bearer {{accessToken2}}
 Content-Type: application/json
@@ -94,7 +94,7 @@ Content-Type: application/json
   "nickname": "재민"
 }
 
-### 비밀번호 변경 - 현재 비밀번호 틀림 (400, USER_004)
+### 비밀번호 변경 - 현재 비밀번호 틀림 (400, PASSWORD_MISMATCH)
 PATCH http://localhost:8080/api/v1/users/me
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
@@ -104,7 +104,7 @@ Content-Type: application/json
   "newPassword": "newfridge1234!"
 }
 
-### 비밀번호 변경 - 같은 비밀번호 (400, USER_005)
+### 비밀번호 변경 - 같은 비밀번호 (400, SAME_PASSWORD)
 PATCH http://localhost:8080/api/v1/users/me
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
@@ -147,7 +147,7 @@ Content-Type: application/json
 POST http://localhost:8080/api/v1/auth/logout
 Authorization: Bearer {{accessToken}}
 
-### 로그아웃 - 토큰 없음 (401, AUTH_002)
+### 로그아웃 - 토큰 없음 (401, UNAUTHORIZED)
 POST http://localhost:8080/api/v1/auth/logout
 
 ### 카카오 로그인 (200)

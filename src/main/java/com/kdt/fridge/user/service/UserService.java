@@ -2,6 +2,7 @@ package com.kdt.fridge.user.service;
 
 import com.kdt.fridge.global.exception.BusinessException;
 import com.kdt.fridge.global.exception.ErrorCode;
+import com.kdt.fridge.global.security.RedisTokenStore;
 import com.kdt.fridge.user.dto.NicknameUpdateRequest;
 import com.kdt.fridge.user.dto.NicknameUpdateResponse;
 import com.kdt.fridge.user.dto.UserPasswordUpdateRequest;
@@ -20,6 +21,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final RedisTokenStore tokenStore;
 
     public UserProfileResponse getMyProfile(Long userId) {
         return UserProfileResponse.from(findUser(userId));
@@ -64,5 +66,9 @@ public class UserService {
         }
 
         user.changePassword(passwordEncoder.encode(request.newPassword()));
+
+        // 비밀번호가 유출돼 바꾼 경우를 대비해 모든 기기의 로그인을 끊는다.
+        // 이미 발급된 Access Token은 남은 시간(최대 30분)이 지나면 재발급이 안 돼 로그아웃된다.
+        tokenStore.removeAllSessions(userId);
     }
 }

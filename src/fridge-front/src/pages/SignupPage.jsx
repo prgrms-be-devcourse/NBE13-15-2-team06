@@ -20,7 +20,7 @@ export default function SignupPage() {
       await authApi.signup(email, password);
       // 가입 후 바로 로그인시켜서 닉네임 설정으로 보낸다.
       const result = await authApi.login(email, password);
-      signIn(result.accessToken);
+      signIn(result);
       navigate('/nickname', { replace: true });
     } catch (e) {
       setError(e);
