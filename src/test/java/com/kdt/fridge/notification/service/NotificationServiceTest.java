@@ -10,6 +10,7 @@ import com.kdt.fridge.notification.entity.NotificationType;
 import com.kdt.fridge.notification.repository.NotificationRepository;
 import com.kdt.fridge.notification.repository.NotificationSettingRepository;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,7 +18,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.junit.jupiter.api.BeforeEach;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -50,26 +54,49 @@ class NotificationServiceTest {
     static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
     static final LocalDate SOON = TODAY.plusDays(3);
     static final LocalTime HOUR = LocalTime.of(9, 0);
+    static final Pageable PAGEABLE = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "id"));
+
+    // Mock 테스트에서는 @Value가 주입되지 않아 직접 넣어줌
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(notificationService, "timeUnitMinutes", 60);
+        ReflectionTestUtils.setField(notificationService, "maxPageSize", 50);
+    }
 
     // ===== 알림 목록 조회 (전체) =====
 
     @Test
     @DisplayName("전체 알림 조회 - 정상")
     void getAllNotifications() {
-        given(notificationRepository.findByUserIdOrderByCreatedAtDesc(USER_ID))
-                .willReturn(List.of(notification(USER_ID), notification(USER_ID)));
+        given(notificationRepository.findByUserId(USER_ID, PAGEABLE))
+                .willReturn(new PageImpl<>(List.of(notification(USER_ID), notification(USER_ID)), PAGEABLE, 2));
 
-        List<NotificationResponse> result = notificationService.getAllNotifications(USER_ID);
+        NotificationPageResponse result = notificationService.getAllNotifications(USER_ID, PAGEABLE);
 
-        assertThat(result).hasSize(2);
+        assertThat(result.content()).hasSize(2);
+        assertThat(result.totalElements()).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("전체 알림 조회 - 알림 없으면 빈 리스트")
+    @DisplayName("전체 알림 조회 - 알림 없으면 빈 목록")
     void getAllNotifications_empty() {
-        given(notificationRepository.findByUserIdOrderByCreatedAtDesc(USER_ID)).willReturn(List.of());
+        given(notificationRepository.findByUserId(USER_ID, PAGEABLE))
+                .willReturn(new PageImpl<>(List.of(), PAGEABLE, 0));
 
-        assertThat(notificationService.getAllNotifications(USER_ID)).isEmpty();
+        assertThat(notificationService.getAllNotifications(USER_ID, PAGEABLE).content()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("전체 알림 조회 - 요청 크기가 상한보다 크면 상한으로 제한")
+    void getAllNotifications_maxPageSize() {
+        Pageable bigRequest = PageRequest.of(0, 1000, Sort.by(Sort.Direction.DESC, "id"));
+        Pageable limited = PageRequest.of(0, 50, Sort.by(Sort.Direction.DESC, "id"));
+        given(notificationRepository.findByUserId(USER_ID, limited))
+                .willReturn(new PageImpl<>(List.of(), limited, 0));
+
+        NotificationPageResponse result = notificationService.getAllNotifications(USER_ID, bigRequest);
+
+        assertThat(result.size()).isEqualTo(50);
     }
 
     // ===== 알림 목록 조회 (그룹별) =====
@@ -78,10 +105,10 @@ class NotificationServiceTest {
     @DisplayName("그룹 알림 조회 - 정상")
     void getGroupNotifications() {
         given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
-        given(notificationRepository.findByUserIdAndGroupIdOrderByCreatedAtDesc(USER_ID, GROUP_ID))
-                .willReturn(List.of(notification(USER_ID)));
+        given(notificationRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID, PAGEABLE))
+                .willReturn(new PageImpl<>(List.of(notification(USER_ID)), PAGEABLE, 1));
 
-        assertThat(notificationService.getGroupNotifications(USER_ID, GROUP_ID)).hasSize(1);
+        assertThat(notificationService.getGroupNotifications(USER_ID, GROUP_ID, PAGEABLE).content()).hasSize(1);
     }
 
     @Test
@@ -89,9 +116,9 @@ class NotificationServiceTest {
     void getGroupNotifications_notMember() {
         given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(false);
 
-        assertBusiness(() -> notificationService.getGroupNotifications(USER_ID, GROUP_ID),
+        assertBusiness(() -> notificationService.getGroupNotifications(USER_ID, GROUP_ID, PAGEABLE),
                 ErrorCode.NOT_FRIDGE_MEMBER);
-        verify(notificationRepository, never()).findByUserIdAndGroupIdOrderByCreatedAtDesc(anyLong(), anyLong());
+        verify(notificationRepository, never()).findByUserIdAndGroupId(anyLong(), anyLong(), any());
     }
 
     // ===== 알림 읽음 처리 =====
@@ -198,10 +225,6 @@ class NotificationServiceTest {
     }
 
     // ===== 알림 시간 변경 =====
-    @BeforeEach
-    void setUp() {
-        ReflectionTestUtils.setField(notificationService, "timeUnitMinutes", 60);
-    }
 
     @Test
     @DisplayName("시간 변경 - 모든 그룹 설정 변경")
@@ -227,6 +250,15 @@ class NotificationServiceTest {
         assertBusiness(() -> notificationService.updateNotificationTime(
                         USER_ID, new NotificationTimeRequest(LocalTime.of(21, 0))),
                 ErrorCode.NOTIFICATION_GROUP_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("시간 변경 - 정시가 아니면 예외")
+    void updateTime_invalidTime() {
+        assertBusiness(() -> notificationService.updateNotificationTime(
+                        USER_ID, new NotificationTimeRequest(LocalTime.of(21, 30))),
+                ErrorCode.NOTIFICATION_INVALID_TIME);
+        verify(notificationSettingRepository, never()).findAllByUserId(any());
     }
 
     // ===== 설정 생성 / 삭제 =====
@@ -285,12 +317,13 @@ class NotificationServiceTest {
     @Test
     @DisplayName("알림 생성 - 값 그대로 저장")
     void createNotification() {
-        notificationService.createNotification(USER_ID, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg",LocalDate.of(2026, 12, 1));
+        notificationService.createNotification(USER_ID, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg", TODAY);
 
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
         verify(notificationRepository).save(captor.capture());
         assertThat(captor.getValue().getUserId()).isEqualTo(USER_ID);
         assertThat(captor.getValue().getType()).isEqualTo(NotificationType.EXPIRED);
+        assertThat(captor.getValue().getExpiresAt()).isEqualTo(TODAY);
     }
 
     // ===== 스케줄러 알림 처리 =====
@@ -329,8 +362,9 @@ class NotificationServiceTest {
         notificationService.sendNotifications(TODAY, SOON, HOUR);
 
         List<Notification> saved = captureSaved(1);
-        assertThat(saved.get(0).getUserId()).isEqualTo(USER_ID);
-        assertThat(saved.get(0).getType()).isEqualTo(NotificationType.EXPIRED);
+        assertThat(saved.getFirst().getUserId()).isEqualTo(USER_ID);
+        assertThat(saved.getFirst().getType()).isEqualTo(NotificationType.EXPIRED);
+        assertThat(saved.getFirst().getExpiresAt()).isEqualTo(TODAY);
     }
 
     @Test
@@ -343,8 +377,8 @@ class NotificationServiceTest {
         notificationService.sendNotifications(TODAY, SOON, HOUR);
 
         List<Notification> saved = captureSaved(1);
-        assertThat(saved.get(0).getUserId()).isEqualTo(USER_ID);
-        assertThat(saved.get(0).getType()).isEqualTo(NotificationType.EXPIRING_SOON);
+        assertThat(saved.getFirst().getUserId()).isEqualTo(USER_ID);
+        assertThat(saved.getFirst().getType()).isEqualTo(NotificationType.EXPIRING_SOON);
     }
 
     @Test
@@ -386,10 +420,41 @@ class NotificationServiceTest {
         captureSaved(1);
     }
 
+    @Test
+    @DisplayName("스케줄러 - 같은 재료·유형·유통기한으로 이미 보낸 알림이면 저장 안 함")
+    void send_alreadySent() {
+        stubSend(List.of(ingredient(USER_ID, TODAY)),
+                List.of(new NotificationSetting(USER_ID, GROUP_ID)),
+                Map.of());
+        given(notificationRepository.findByIngredientIdInAndExpiresAtIn(any(), any()))
+                .willReturn(List.of(notification(USER_ID)));
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("스케줄러 - 유통기한이 바뀌었으면 다시 보냄")
+    void send_expiresAtChanged() {
+        stubSend(List.of(ingredient(USER_ID, SOON)),
+                List.of(new NotificationSetting(USER_ID, GROUP_ID)),
+                Map.of());
+        // 예전 유통기한(TODAY) 기준으로 보낸 기록만 있음
+        given(notificationRepository.findByIngredientIdInAndExpiresAtIn(any(), any()))
+                .willReturn(List.of(notification(USER_ID)));
+
+        notificationService.sendNotifications(TODAY, SOON, HOUR);
+
+        List<Notification> saved = captureSaved(1);
+        assertThat(saved.getFirst().getExpiresAt()).isEqualTo(SOON);
+    }
+
     // ===== 헬퍼 =====
 
+    // 유통기한 TODAY, EXPIRED 유형의 알림
     private Notification notification(Long userId) {
-        return new Notification(userId, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg",LocalDate.of(2026, 12, 1));
+        return new Notification(userId, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg", TODAY);
     }
 
     private ExpiringIngredient ingredient(Long ownerId, LocalDate expiresAt) {
