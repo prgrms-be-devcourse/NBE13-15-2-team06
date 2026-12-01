@@ -25,8 +25,9 @@ public class NotificationController {
     @Operation(summary = "알림 목록 조회", description = "내가 받은 모든 알림을 최신순으로 조회")
     @GetMapping("/notifications")
     @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<NotificationPageResponse> getNotifications(@AuthenticationPrincipal Long userId,
-                                                                    @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
+    public ApiResponse<NotificationCursorResponse> getNotifications(@AuthenticationPrincipal Long userId,
+                                                                    @RequestParam(required=false)
+                                                                    @RequestParam(defaultValue="20")@Min(1) int size) {
         return ApiResponse.of(HttpStatus.OK, "알림 목록 조회 성공",notificationService.getAllNotifications(userId, pageable));
     }
 
@@ -34,7 +35,7 @@ public class NotificationController {
     @Operation(summary = "냉장고별 알림 목록 조회", description = "해당 냉장고에서 받은 내 알림을 최신순으로 조회. 구성원만 가능")
     @GetMapping("/fridges/{fridgeId}/notifications")
     @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<NotificationPageResponse> getGroupNotifications(@AuthenticationPrincipal Long userId,
+    public ApiResponse<NotificationCursorResponse> getGroupNotifications(@AuthenticationPrincipal Long userId,
                                                                          @PathVariable Long fridgeId,
                                                                          @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
         return ApiResponse.of(HttpStatus.OK, "그룹별 알림 목록 조회 성공",notificationService.getGroupNotifications(userId, fridgeId, pageable));

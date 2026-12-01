@@ -71,7 +71,7 @@ class NotificationServiceTest {
         given(notificationRepository.findByUserId(USER_ID, PAGEABLE))
                 .willReturn(new PageImpl<>(List.of(notification(USER_ID), notification(USER_ID)), PAGEABLE, 2));
 
-        NotificationPageResponse result = notificationService.getAllNotifications(USER_ID, PAGEABLE);
+        NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, PAGEABLE);
 
         assertThat(result.content()).hasSize(2);
         assertThat(result.totalElements()).isEqualTo(2);
@@ -94,7 +94,7 @@ class NotificationServiceTest {
         given(notificationRepository.findByUserId(USER_ID, limited))
                 .willReturn(new PageImpl<>(List.of(), limited, 0));
 
-        NotificationPageResponse result = notificationService.getAllNotifications(USER_ID, bigRequest);
+        NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, bigRequest);
 
         assertThat(result.size()).isEqualTo(50);
     }
