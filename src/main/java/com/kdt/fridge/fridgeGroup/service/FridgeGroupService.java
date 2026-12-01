@@ -37,9 +37,6 @@ public class FridgeGroupService {
     static final int MAX_INVITE_CODE_ATTEMPTS = 3;
 
     //냉장고 생성
-    //초대 코드가 UNIQUE 제약에 걸리면 새 코드로 다시 시도한다.
-    //여기에는 @Transactional을 붙이지 않는다: 제약 위반이 난 트랜잭션은 rollback-only라
-    //재시도는 트랜잭션 바깥에서, 시도마다 새 트랜잭션(transactionTemplate)으로 해야 한다.
     public FridgeResponse create(Long userId, FridgeCreateRequest request) {
         // 3번 반복된 뒤 500으로 나간다. 구분이 필요해지면 원인 예외의 제약 이름을 확인한다.
         DataIntegrityViolationException last = null;
