@@ -6,10 +6,8 @@ import com.kdt.fridge.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -26,9 +24,9 @@ public class NotificationController {
     @GetMapping("/notifications")
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<NotificationCursorResponse> getNotifications(@AuthenticationPrincipal Long userId,
-                                                                    @RequestParam(required=false)
-                                                                    @RequestParam(defaultValue="20")@Min(1) int size) {
-        return ApiResponse.of(HttpStatus.OK, "알림 목록 조회 성공",notificationService.getAllNotifications(userId, pageable));
+                                                                    @RequestParam(required=false) Long cursor,
+                                                                    @RequestParam(defaultValue = "20") @Min(1) int size) {
+        return ApiResponse.of(HttpStatus.OK, "알림 목록 조회 성공",notificationService.getAllNotifications(userId, cursor, size));
     }
 
     //알림 목록 그룹 조회
@@ -37,8 +35,9 @@ public class NotificationController {
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<NotificationCursorResponse> getGroupNotifications(@AuthenticationPrincipal Long userId,
                                                                          @PathVariable Long fridgeId,
-                                                                         @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ApiResponse.of(HttpStatus.OK, "그룹별 알림 목록 조회 성공",notificationService.getGroupNotifications(userId, fridgeId, pageable));
+                                                                         @RequestParam(required=false) Long cursor,
+                                                                         @RequestParam(defaultValue = "20") @Min(1) int size) {
+        return ApiResponse.of(HttpStatus.OK, "그룹별 알림 목록 조회 성공",notificationService.getGroupNotifications(userId, fridgeId, cursor, size));
     }
 
     //알림 읽음 처리
