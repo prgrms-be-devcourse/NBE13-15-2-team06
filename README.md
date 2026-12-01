@@ -56,7 +56,7 @@ React 개발 서버는 `/api` 요청을 Spring Boot 서버로 전달합니다. S
 
 ## ERD
 
-![냉장고를 부탁해 ERD](docs/erd.png)
+![냉장고를 부탁해 ERD](./erd.png)
 
 ERD는 [schema.sql](src/main/resources/db/schema.sql)의 테이블 9개와 기본 키, 외래 키, 유니크 제약을 표시합니다. `notifications.updated_at`은 `DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP`이며, `expires_at`은 사용자·식재료·알림 유형과 함께 알림 중복 방지용 유니크 키에 포함됩니다.
 
