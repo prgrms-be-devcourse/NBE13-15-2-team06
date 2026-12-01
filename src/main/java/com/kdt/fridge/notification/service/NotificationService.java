@@ -10,8 +10,9 @@ import com.kdt.fridge.notification.entity.NotificationType;
 import com.kdt.fridge.notification.repository.NotificationRepository;
 import com.kdt.fridge.notification.repository.NotificationSettingRepository;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -34,31 +35,37 @@ public class NotificationService implements NotificationSettingManager {
     @Value("${notification.scheduler.time-unit-minutes}")
     private int timeUnitMinutes;
 
-    //알림 목록 조회 (전체)
-    @Transactional(readOnly = true)
-    public NotificationPageResponse getAllNotifications(Long userId, Pageable pageable) {
-        return NotificationPageResponse.from(
-                notificationRepository
-                        .findByUserId(userId, limitPageSize(pageable))
-                        .map(NotificationResponse::from));
-    }
-
-    //알림 목록 조회 (그룹별)
-    @Transactional(readOnly = true)
-    public NotificationPageResponse getGroupNotifications(Long userId, Long groupId, Pageable pageable) {
-        validateGroupMember(userId, groupId);
-        return NotificationPageResponse.from(
-                notificationRepository
-                        .findByUserIdAndGroupId(userId,groupId, limitPageSize(pageable))
-                        .map(NotificationResponse::from));
-    }
-
     //알림 목록 조회 페이지 상한 걸기
     @Value("${notification.paging.max-page-size}")
     private int maxPageSize;
 
-    private Pageable limitPageSize(Pageable pageable) {
-        return PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), maxPageSize), pageable.getSort());
+    //알림 목록 조회 (전체)
+    @Transactional(readOnly = true)
+    public NotificationCursorResponse getAllNotifications(Long userId, Long cursor, int size) {
+        int limit = Math.min(size, maxPageSize);
+        Long cursorId = (cursor == null ? Long.MAX_VALUE : cursor);
+        List<Notification>fetched = notificationRepository
+                .findByUserIdAndIdLessThanOrderByIdDesc(userId, cursorId, Limit.of(limit+1));
+        return getNotificationCursorResponse(fetched, limit);
+    }
+
+    //조회에 공통으로 쓰이는 부분 매서드 추출함.
+    private static @NonNull NotificationCursorResponse getNotificationCursorResponse(List<Notification> fetched, int limit) {
+        boolean hasNext = fetched.size()> limit;
+        List<Notification> page = (hasNext ? fetched.subList(0, limit) : fetched);
+        Long nextCursor = (hasNext ? page.getLast().getId() : null);
+        return new NotificationCursorResponse(page.stream().map(NotificationResponse::from).toList(), nextCursor, hasNext);
+    }
+
+    //알림 목록 조회 (그룹별)
+    @Transactional(readOnly = true)
+    public NotificationCursorResponse getGroupNotifications(Long userId, Long groupId, Long cursor, int size) {
+        validateGroupMember(userId, groupId);
+        int limit = Math.min(size, maxPageSize);
+        Long cursorId = (cursor == null ? Long.MAX_VALUE : cursor);
+        List<Notification>fetched = notificationRepository
+                .findByUserIdAndGroupIdAndIdLessThanOrderByIdDesc(userId, groupId, cursorId, Limit.of(limit + 1));
+        return getNotificationCursorResponse(fetched, limit);
     }
 
     //그룹원 여부 확인 내부 매서드

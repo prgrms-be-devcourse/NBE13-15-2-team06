@@ -1,0 +1,38 @@
+### 오프셋 페이징 중복 재현 시나리오
+### 순서: 1 → 2 → [SQL-1] → 3 → [SQL-2] → 4
+
+@baseUrl = http://localhost:8080
+
+### 1. 회원가입 (이미 가입했다면 건너뛰기)
+POST {{baseUrl}}/api/v1/auth/signup
+Content-Type: application/json
+
+{
+  "email": "paging-test@example.com",
+  "password": "fridge1234!"
+}
+
+### 2. 로그인 - 토큰 자동 저장
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "paging-test@example.com",
+  "password": "fridge1234!"
+}
+
+> {%
+    client.global.set("token", response.body.data.accessToken);
+%}
+
+### [SQL-1] DB 콘솔에서 실행: 알림 5개 생성
+
+### 3. 1페이지 조회 (size=2) → 알림5, 알림4 예상
+GET {{baseUrl}}/api/v1/notifications?page=0&size=2
+Authorization: Bearer {{token}}
+
+### [SQL-2] DB 콘솔에서 실행: 새 알림 1개 추가
+
+### 4. 2페이지 조회 (size=2) → 원래 알림3, 알림2여야 하지만 알림4, 알림3이 나옴 (알림4 중복)
+GET {{baseUrl}}/api/v1/notifications?page=1&size=2
+Authorization: Bearer {{token}}

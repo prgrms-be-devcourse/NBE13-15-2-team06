@@ -18,10 +18,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -54,7 +51,6 @@ class NotificationServiceTest {
     static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
     static final LocalDate SOON = TODAY.plusDays(3);
     static final LocalTime HOUR = LocalTime.of(9, 0);
-    static final Pageable PAGEABLE = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "id"));
 
     // Mock 테스트에서는 @Value가 주입되지 않아 직접 넣어줌
     @BeforeEach
@@ -63,52 +59,74 @@ class NotificationServiceTest {
         ReflectionTestUtils.setField(notificationService, "maxPageSize", 50);
     }
 
-    // ===== 알림 목록 조회 (전체) =====
+    // ===== 알림 목록 조회 (전체, 커서) =====
 
     @Test
-    @DisplayName("전체 알림 조회 - 정상")
-    void getAllNotifications() {
-        given(notificationRepository.findByUserId(USER_ID, PAGEABLE))
-                .willReturn(new PageImpl<>(List.of(notification(USER_ID), notification(USER_ID)), PAGEABLE, 2));
+    @DisplayName("전체 알림 조회 - 첫 페이지, 다음 페이지 있음")
+    void getAllNotifications_firstPage_hasNext() {
+        // size 2 요청 → 3개(2+1) 조회되면 다음 페이지 있음
+        given(notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, Long.MAX_VALUE, Limit.of(3)))
+                .willReturn(List.of(notification(USER_ID, 5L), notification(USER_ID, 4L), notification(USER_ID, 3L)));
 
-        NotificationPageResponse result = notificationService.getAllNotifications(USER_ID, PAGEABLE);
+        NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, null, 2);
 
         assertThat(result.content()).hasSize(2);
-        assertThat(result.totalElements()).isEqualTo(2);
+        assertThat(result.content()).extracting(NotificationResponse::notificationId).containsExactly(5L, 4L);
+        assertThat(result.hasNext()).isTrue();
+        assertThat(result.nextCursor()).isEqualTo(4L);
+    }
+
+    @Test
+    @DisplayName("전체 알림 조회 - 마지막 페이지, 다음 페이지 없음")
+    void getAllNotifications_lastPage() {
+        given(notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, 4L, Limit.of(3)))
+                .willReturn(List.of(notification(USER_ID, 3L), notification(USER_ID, 2L)));
+
+        NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, 4L, 2);
+
+        assertThat(result.content()).hasSize(2);
+        assertThat(result.hasNext()).isFalse();
+        assertThat(result.nextCursor()).isNull();
     }
 
     @Test
     @DisplayName("전체 알림 조회 - 알림 없으면 빈 목록")
     void getAllNotifications_empty() {
-        given(notificationRepository.findByUserId(USER_ID, PAGEABLE))
-                .willReturn(new PageImpl<>(List.of(), PAGEABLE, 0));
+        given(notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, Long.MAX_VALUE, Limit.of(21)))
+                .willReturn(List.of());
 
-        assertThat(notificationService.getAllNotifications(USER_ID, PAGEABLE).content()).isEmpty();
+        NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, null, 20);
+
+        assertThat(result.content()).isEmpty();
+        assertThat(result.hasNext()).isFalse();
+        assertThat(result.nextCursor()).isNull();
     }
 
     @Test
     @DisplayName("전체 알림 조회 - 요청 크기가 상한보다 크면 상한으로 제한")
     void getAllNotifications_maxPageSize() {
-        Pageable bigRequest = PageRequest.of(0, 1000, Sort.by(Sort.Direction.DESC, "id"));
-        Pageable limited = PageRequest.of(0, 50, Sort.by(Sort.Direction.DESC, "id"));
-        given(notificationRepository.findByUserId(USER_ID, limited))
-                .willReturn(new PageImpl<>(List.of(), limited, 0));
+        given(notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, Long.MAX_VALUE, Limit.of(51)))
+                .willReturn(List.of());
 
-        NotificationPageResponse result = notificationService.getAllNotifications(USER_ID, bigRequest);
+        notificationService.getAllNotifications(USER_ID, null, 1000);
 
-        assertThat(result.size()).isEqualTo(50);
+        verify(notificationRepository).findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, Long.MAX_VALUE, Limit.of(51));
     }
 
-    // ===== 알림 목록 조회 (그룹별) =====
+    // ===== 알림 목록 조회 (그룹별, 커서) =====
 
     @Test
     @DisplayName("그룹 알림 조회 - 정상")
     void getGroupNotifications() {
         given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
-        given(notificationRepository.findByUserIdAndGroupId(USER_ID, GROUP_ID, PAGEABLE))
-                .willReturn(new PageImpl<>(List.of(notification(USER_ID)), PAGEABLE, 1));
+        given(notificationRepository.findByUserIdAndGroupIdAndIdLessThanOrderByIdDesc(
+                USER_ID, GROUP_ID, Long.MAX_VALUE, Limit.of(21)))
+                .willReturn(List.of(notification(USER_ID, 1L)));
 
-        assertThat(notificationService.getGroupNotifications(USER_ID, GROUP_ID, PAGEABLE).content()).hasSize(1);
+        NotificationCursorResponse result = notificationService.getGroupNotifications(USER_ID, GROUP_ID, null, 20);
+
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.hasNext()).isFalse();
     }
 
     @Test
@@ -116,9 +134,10 @@ class NotificationServiceTest {
     void getGroupNotifications_notMember() {
         given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(false);
 
-        assertBusiness(() -> notificationService.getGroupNotifications(USER_ID, GROUP_ID, PAGEABLE),
+        assertBusiness(() -> notificationService.getGroupNotifications(USER_ID, GROUP_ID, null, 20),
                 ErrorCode.NOT_FRIDGE_MEMBER);
-        verify(notificationRepository, never()).findByUserIdAndGroupId(anyLong(), anyLong(), any());
+        verify(notificationRepository, never())
+                .findByUserIdAndGroupIdAndIdLessThanOrderByIdDesc(anyLong(), anyLong(), anyLong(), any());
     }
 
     // ===== 알림 읽음 처리 =====
@@ -455,6 +474,13 @@ class NotificationServiceTest {
     // 유통기한 TODAY, EXPIRED 유형의 알림
     private Notification notification(Long userId) {
         return new Notification(userId, GROUP_ID, INGREDIENT_ID, NotificationType.EXPIRED, "msg", TODAY);
+    }
+
+    // 커서 테스트용: id가 들어간 알림 (DB가 넣어주는 id를 직접 지정)
+    private Notification notification(Long userId, Long id) {
+        Notification notification = notification(userId);
+        ReflectionTestUtils.setField(notification, "id", id);
+        return notification;
     }
 
     private ExpiringIngredient ingredient(Long ownerId, LocalDate expiresAt) {
