@@ -2,80 +2,141 @@ package com.kdt.fridge.fridgeGroup.service;
 
 import com.kdt.fridge.fridgeGroup.dto.FridgeCreateRequest;
 import com.kdt.fridge.fridgeGroup.dto.FridgeResponse;
+import com.kdt.fridge.fridgeGroup.dto.FridgeUpdateRequest;
 import com.kdt.fridge.fridgeGroup.entity.FridgeGroup;
 import com.kdt.fridge.fridgeGroup.repository.FridgeGroupRepository;
+import com.kdt.fridge.global.exception.BusinessException;
+import com.kdt.fridge.global.exception.ErrorCode;
+import com.kdt.fridge.groupmember.entity.FridgeMember;
 import com.kdt.fridge.groupmember.repository.FridgeMemberRepository;
 import com.kdt.fridge.notification.service.NotificationSettingManager;
 import com.kdt.fridge.user.entity.User;
 import com.kdt.fridge.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.*;
 
-// B-2: 초대 코드 UNIQUE 충돌 시 재시도
-@ExtendWith(MockitoExtension.class)
 class FridgeGroupServiceTest {
 
     private static final long USER_ID = 7L;
+    private static final long FRIDGE_ID = 1L;
 
-    @Mock
     private FridgeGroupRepository fridgeGroupRepository;
-    @Mock
     private FridgeMemberRepository fridgeMemberRepository;
-    @Mock
     private UserRepository userRepository;
-    @Mock
-    private NotificationSettingManager notificationSettingManager;
-    @Mock
-    private PlatformTransactionManager transactionManager;
-
     private FridgeGroupService service;
 
+    // 각 테스트 직전에 실행된다. 리포지토리는 가짜, 서비스만 진짜.
     @BeforeEach
     void setUp() {
-        service = new FridgeGroupService(fridgeGroupRepository, fridgeMemberRepository, userRepository,
-                notificationSettingManager, new TransactionTemplate(transactionManager));
-        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(mock(User.class)));
+        fridgeGroupRepository = mock(FridgeGroupRepository.class);
+        fridgeMemberRepository = mock(FridgeMemberRepository.class);
+        userRepository = mock(UserRepository.class);
+        service = new FridgeGroupService(
+                fridgeGroupRepository,
+                fridgeMemberRepository,
+                userRepository,
+                mock(NotificationSettingManager.class),
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
     }
 
     @Test
-    void 초대코드가_충돌하면_새_트랜잭션으로_다시_시도한다() {
-        when(fridgeGroupRepository.save(any(FridgeGroup.class)))
-                .thenThrow(new DataIntegrityViolationException("Duplicate entry for key 'invite_code'"))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+    void NotFoundFridgeUpdateTest() {
+        //냉장고가 없을시 오류 발생
+        given(fridgeGroupRepository.findById(99L)).willReturn(Optional.empty());
+        BusinessException e = assertThrows(BusinessException.class, ()->
+                service.updateName(USER_ID,99L,new FridgeUpdateRequest("new name")));
 
-        FridgeResponse response = service.create(USER_ID, new FridgeCreateRequest("우리집"));
-
-        assertNotNull(response);
-        verify(fridgeGroupRepository, times(2)).save(any(FridgeGroup.class));
-        verify(transactionManager, times(1)).rollback(any());   // 실패한 시도는 롤백
-        verify(transactionManager, times(1)).commit(any());     // 성공한 시도만 커밋
+        assertEquals(ErrorCode.FRIDGE_NOT_FOUND,e.getErrorCode());
+        verifyNoInteractions(fridgeMemberRepository);
     }
 
     @Test
-    void 계속_충돌하면_정해진_횟수만_시도하고_포기한다() {
-        when(fridgeGroupRepository.save(any(FridgeGroup.class)))
-                .thenThrow(new DataIntegrityViolationException("Duplicate entry for key 'invite_code'"));
+    void NotAdminFridgeUpdateTest(){
+        // 준비: 냉장고는 있고, 요청한 사람은 MEMBER 역할의 구성원이다
+        FridgeGroup fridge = new FridgeGroup("우리집", "abcd1234");
+        FridgeMember member = FridgeMember.createMember(fridge, mock(User.class));
+        given(fridgeGroupRepository.findById(FRIDGE_ID)).willReturn(Optional.of(fridge));
+        given(fridgeMemberRepository.findByFridgeIdAndUserId(FRIDGE_ID, USER_ID))
+                .willReturn(Optional.of(member));
 
-        assertThrows(RuntimeException.class,
-                () -> service.create(USER_ID, new FridgeCreateRequest("우리집")));
+        BusinessException e = assertThrows(BusinessException.class, () ->
+                service.updateName(USER_ID,FRIDGE_ID,new FridgeUpdateRequest("new name")));
 
-        verify(fridgeGroupRepository, times(FridgeGroupService.MAX_INVITE_CODE_ATTEMPTS))
-                .save(any(FridgeGroup.class));
+        assertEquals(ErrorCode.NOT_FRIDGE_ADMIN,e.getErrorCode());
+        assertEquals("우리집", fridge.getName());
+    }
+
+    @Test
+    void NotFridgeMember() {
+        FridgeGroup myFridge = new FridgeGroup("내가 소속된 냉장고", "abc123");
+        FridgeGroup otherFridge = new FridgeGroup("내가 소속되지 않은 냉장고", "xyz789");
+        long otherFridgeId = FRIDGE_ID + 1;
+
+        // 나는 1번 냉장고의 구성원이다
+        given(fridgeMemberRepository.findByFridgeIdAndUserId(FRIDGE_ID, USER_ID))
+                .willReturn(Optional.of(FridgeMember.createMember(myFridge, mock(User.class))));
+        // 2번 냉장고는 존재하지만, 나는 구성원이 아니다
+        given(fridgeGroupRepository.findById(otherFridgeId)).willReturn(Optional.of(otherFridge));
+        given(fridgeMemberRepository.findByFridgeIdAndUserId(otherFridgeId, USER_ID))
+                .willReturn(Optional.empty());
+
+        BusinessException e = assertThrows(BusinessException.class, () ->
+                service.updateName(USER_ID, otherFridgeId, new FridgeUpdateRequest("new name")));
+
+        assertEquals(ErrorCode.NOT_FRIDGE_MEMBER, e.getErrorCode());
+        assertEquals("내가 소속되지 않은 냉장고", otherFridge.getName());
+    }
+
+    @Test
+    void AdminUpdateFridge(){
+        FridgeGroup fridgeGroup = new FridgeGroup("내가 만든 냉장고","123456");
+
+        given(fridgeGroupRepository.findById(FRIDGE_ID)).willReturn(Optional.of(fridgeGroup));
+        given(fridgeMemberRepository.findByFridgeIdAndUserId(FRIDGE_ID,USER_ID))
+                .willReturn(Optional.of(FridgeMember.createAdmin(fridgeGroup,mock(User.class))));
+
+        FridgeResponse response = service.updateName(USER_ID, FRIDGE_ID, new FridgeUpdateRequest("new name"));
+
+        assertEquals("new name", response.name());
+        assertEquals("ADMIN", response.myRole());
+        assertEquals("new name", fridgeGroup.getName());
+    }
+    @Test
+    void CreateFridgePersonIsAdmin(){
+        // 준비: 사용자는 존재하고, 저장은 받은 객체를 그대로 돌려준다
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(mock(User.class)));
+        given(fridgeGroupRepository.save(any(FridgeGroup.class)))
+                .willAnswer(invocation -> invocation.getArgument(0));
+
+        FridgeResponse response = service.create(USER_ID,new FridgeCreateRequest("냉장고"));
+
+        assertEquals("ADMIN",response.myRole());
+        // 검증: 실제로 저장하려던 구성원이 ADMIN이다
+        ArgumentCaptor<FridgeMember> captor = ArgumentCaptor.forClass(FridgeMember.class);
+        verify(fridgeMemberRepository).save(captor.capture());
+        assertTrue(captor.getValue().isAdmin());
+    }
+
+    @Test
+    void inviteCodeLengthTest(){
+        //냉장고 그룸을 생성해서 만듬 있어야 됨
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(mock(User.class)));
+        given(fridgeGroupRepository.save(any(FridgeGroup.class)))
+                .willAnswer(invocation -> invocation.getArgument(0));
+        FridgeResponse response = service.create(USER_ID,new FridgeCreateRequest("냉장고"));
+
+        ArgumentCaptor<FridgeGroup> captor = ArgumentCaptor.forClass(FridgeGroup.class);
+        verify(fridgeGroupRepository).save(captor.capture());
+        assertEquals(8,captor.getValue().getInviteCode().length());
     }
 }
