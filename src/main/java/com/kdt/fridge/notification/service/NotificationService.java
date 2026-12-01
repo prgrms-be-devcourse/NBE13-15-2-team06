@@ -126,8 +126,8 @@ public class NotificationService implements NotificationSettingManager {
 
     //알림 생성 매서드
     @Transactional
-    public void createNotification(Long userId, Long groupId, Long ingredientId, NotificationType type, String message){
-        Notification notification = new Notification(userId, groupId, ingredientId, type, message);
+    public void createNotification(Long userId, Long groupId, Long ingredientId, NotificationType type, String message, LocalDate expiresAt){
+        Notification notification = new Notification(userId, groupId, ingredientId, type, message, expiresAt);
         notificationRepository.save(notification);
     }
 
@@ -178,7 +178,7 @@ public class NotificationService implements NotificationSettingManager {
                     : ingredient.name() + "의 유통기한이 " + ingredient.expiresAt() + "까지예요.";
 
             for (Long userId : receivers) {
-                createNotification(userId, ingredient.groupId(), ingredient.ingredientId(), type, message);
+                createNotification(userId, ingredient.groupId(), ingredient.ingredientId(), type, message, ingredient.expiresAt());
             }
         }
     }
