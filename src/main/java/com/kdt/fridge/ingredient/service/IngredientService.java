@@ -78,7 +78,7 @@ public class IngredientService {
         return IngredientResponse.from(savedIngredient);
     }
 
-    // 식재료 목록 조회 API — 그룹의 공동 식재료와 본인 소유 식재료를 조회합니다.
+    // 식재료 목록 조회 API — 그룹 내 개인·공동 식재료를 조회합니다.
     // 검색어와 유통기한 조건은 선택 사항이며, 정렬 조건을 조회에 함께 전달합니다.
     @Transactional(readOnly = true)
     public List<IngredientResponse> findAll(
@@ -95,20 +95,32 @@ public class IngredientService {
         }
 
         String searchKeyword = keyword == null ? "" : keyword.strip();
-        // 검색어의 LIKE 특수문자도 글자 그대로 검색합니다.
-        String namePattern = searchKeyword.isEmpty() ? null
-                : "%" + searchKeyword.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         Sort ingredientSort = parseIngredientSort(sort);
-        LocalDate startDate = null;
-        LocalDate endDate = null;
-        if (expiringWithinDays != null) {
-            startDate = LocalDate.now();
-            endDate = startDate.plusDays(expiringWithinDays);
-        }
+        List<Ingredient> ingredients;
 
-        List<Ingredient> ingredients = ingredientRepository.findVisibleIngredients(
-                groupId, userId, namePattern, startDate, endDate, ingredientSort
-        );
+        if (expiringWithinDays == null) {
+            if (searchKeyword.isEmpty()) {
+                ingredients = ingredientRepository.findAllByGroupId(groupId, ingredientSort);
+            } else {
+                ingredients = ingredientRepository.findAllByGroupIdAndNameContaining(
+                        groupId, searchKeyword, ingredientSort
+                );
+            }
+        } else {
+            LocalDate today = LocalDate.now();
+            LocalDate endDate = today.plusDays(expiringWithinDays);
+
+            if (searchKeyword.isEmpty()) {
+                ingredients = ingredientRepository.findAllByGroupIdAndExpiresAtBetween(
+                        groupId, today, endDate, ingredientSort
+                );
+            } else {
+                ingredients = ingredientRepository
+                        .findAllByGroupIdAndNameContainingAndExpiresAtBetween(
+                                groupId, searchKeyword, today, endDate, ingredientSort
+                        );
+            }
+        }
 
         List<IngredientResponse> responses = new ArrayList<>(ingredients.size());
         for (Ingredient ingredient : ingredients) {
@@ -117,12 +129,12 @@ public class IngredientService {
         return responses;
     }
 
-    // 식재료 상세 조회 API — 요청자가 볼 수 있는 식재료 한 건을 조회합니다.
+    // 식재료 상세 조회 API — 요청한 그룹에 속한 식재료 한 건을 조회합니다.
     @Transactional(readOnly = true)
     public IngredientResponse getDetail(long groupId, long ingredientId, long userId) {
         requireGroupMember(groupId, userId);
 
-        Ingredient ingredient = findVisibleIngredient(groupId, ingredientId, userId);
+        Ingredient ingredient = findIngredient(groupId, ingredientId);
         return IngredientResponse.from(ingredient);
     }
 
@@ -290,7 +302,7 @@ public class IngredientService {
         return IngredientResponse.from(ingredient);
     }
 
-    // 식재료 변경 이력 조회 API — 식재료 조회 권한을 확인한 뒤 최신 이력부터 반환합니다.
+    // 식재료 변경 이력 조회 API — 식재료의 그룹 소속을 확인한 뒤 최신 이력부터 반환합니다.
     @Transactional(readOnly = true)
     public List<IngredientHistoryResponse> getHistories(
             long groupId,
@@ -298,11 +310,9 @@ public class IngredientService {
             long userId
     ) {
         requireGroupMember(groupId, userId);
-        findVisibleIngredient(groupId, ingredientId, userId);
+        findIngredient(groupId, ingredientId);
 
-        return ingredientHistoryRepository.findVisibleResponsesByIngredientId(
-                groupId, ingredientId, userId
-        );
+        return ingredientHistoryRepository.findResponsesByIngredientId(ingredientId);
     }
 
     // 식재료 메모 수정 API — 관리자 또는 개인 식재료의 소유자가 메모를 수정합니다.
@@ -386,8 +396,8 @@ public class IngredientService {
     }
 
     // 상세·이력 조회에 사용하는 식재료 조회입니다.
-    private Ingredient findVisibleIngredient(long groupId, long ingredientId, long userId) {
-        return ingredientRepository.findVisibleIngredient(groupId, ingredientId, userId)
+    private Ingredient findIngredient(long groupId, long ingredientId) {
+        return ingredientRepository.findByIdAndGroupId(ingredientId, groupId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INGREDIENT_NOT_FOUND));
     }
 

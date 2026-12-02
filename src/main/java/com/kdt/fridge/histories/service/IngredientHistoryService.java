@@ -34,7 +34,7 @@ public class IngredientHistoryService {
         // 범위를 벗어난 값은 400 대신 허용 범위로 맞춘다
         // ponytail: offset 페이징. 조회 중 새 이력이 쌓이면 다음 페이지에 같은 행이 다시 나올 수 있다.
         // 문제가 되면 마지막 id 기준(where h.id < :cursor) 커서 방식으로 바꾼다.
-        Slice<IngredientHistory> slice = ingredientHistoryRepository.findVisibleSliceByGroupId(groupId, userId,
+        Slice<IngredientHistory> slice = ingredientHistoryRepository.findSliceByGroupId(groupId,
                 PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE)));
 
         return new HistoryListResponse(
