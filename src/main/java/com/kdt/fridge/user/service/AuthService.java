@@ -21,7 +21,6 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class AuthService {
 
     private final UserRepository userRepository;
@@ -42,6 +41,7 @@ public class AuthService {
         return SignupResponse.from(user);
     }
 
+    // 일부러 @Transactional을 붙이지 않는다. 붙이면(NOT_SUPPORTED 포함) BCrypt 검증 동안 DB 커넥션을 잡고 있게 된다.
     public LoginResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(request.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_FAILED));
