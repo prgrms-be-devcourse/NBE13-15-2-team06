@@ -13,28 +13,38 @@ import java.util.List;
 
 public interface IngredientHistoryRepository extends JpaRepository<IngredientHistory, Long> {
 
-    // 냉장고에 속한 식재료의 변경 이력 한 페이지
+    // 공동 식재료와 본인 소유 식재료의 변경 이력 한 페이지
     @Query("""
         SELECT h
         FROM IngredientHistory h
         JOIN FETCH h.ingredient i
         LEFT JOIN FETCH h.user
         WHERE i.groupId = :groupId
+          AND (i.shared = true OR i.ownerId = :userId)
         ORDER BY h.createdAt DESC, h.id DESC
         """)
-    Slice<IngredientHistory> findSliceByGroupId(@Param("groupId") Long groupId, Pageable pageable);
+    Slice<IngredientHistory> findVisibleSliceByGroupId(
+            @Param("groupId") Long groupId,
+            @Param("userId") Long userId,
+            Pageable pageable
+    );
 
     @Query("""
         SELECT new com.kdt.fridge.ingredient.dto.IngredientHistoryResponse(
             h.id, u.id, h.action, h.quantityChange, h.detail, h.createdAt
         )
         FROM IngredientHistory h
+        JOIN h.ingredient i
         LEFT JOIN h.user u
-        WHERE h.ingredient.id = :ingredientId
+        WHERE i.id = :ingredientId
+          AND i.groupId = :groupId
+          AND (i.shared = true OR i.ownerId = :userId)
         ORDER BY h.createdAt DESC, h.id DESC
         """)
-    List<com.kdt.fridge.ingredient.dto.IngredientHistoryResponse> findResponsesByIngredientId(
-            @Param("ingredientId") long ingredientId
+    List<com.kdt.fridge.ingredient.dto.IngredientHistoryResponse> findVisibleResponsesByIngredientId(
+            @Param("groupId") long groupId,
+            @Param("ingredientId") long ingredientId,
+            @Param("userId") long userId
     );
 
     @Modifying

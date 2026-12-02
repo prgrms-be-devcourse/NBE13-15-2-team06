@@ -44,13 +44,13 @@ class IngredientHistoryServiceTest {
         when(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).thenReturn(true);
         // user가 null: 탈퇴로 user_id가 NULL이 된 이력
         IngredientHistory history = new IngredientHistory(mock(Ingredient.class), null, "CONSUMED", -1L, null);
-        when(ingredientHistoryRepository.findSliceByGroupId(eq(GROUP_ID), any(Pageable.class)))
-                .thenAnswer(invocation -> new SliceImpl<>(List.of(history), invocation.getArgument(1), true));
+        when(ingredientHistoryRepository.findVisibleSliceByGroupId(eq(GROUP_ID), eq(USER_ID), any(Pageable.class)))
+                .thenAnswer(invocation -> new SliceImpl<>(List.of(history), invocation.getArgument(2), true));
 
         HistoryListResponse response = service.getHistories(USER_ID, GROUP_ID, -1, 100_000);
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(ingredientHistoryRepository).findSliceByGroupId(eq(GROUP_ID), pageable.capture());
+        verify(ingredientHistoryRepository).findVisibleSliceByGroupId(eq(GROUP_ID), eq(USER_ID), pageable.capture());
         assertEquals(0, pageable.getValue().getPageNumber());
         assertEquals(IngredientHistoryService.MAX_PAGE_SIZE, pageable.getValue().getPageSize());
 

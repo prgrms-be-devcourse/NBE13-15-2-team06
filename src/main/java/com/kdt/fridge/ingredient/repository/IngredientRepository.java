@@ -22,13 +22,30 @@ public interface IngredientRepository extends JpaRepository<Ingredient,Long> {
         FROM Ingredient i
         WHERE i.groupId = :groupId
           AND (i.shared = true OR i.ownerId = :userId)
+          AND (:namePattern IS NULL OR i.name LIKE :namePattern ESCAPE '!')
+          AND (:startDate IS NULL OR i.expiresAt BETWEEN :startDate AND :endDate)
         """)
     List<Ingredient> findVisibleIngredients(
             @Param("groupId") long groupId,
-            @Param("userId") long userId
+            @Param("userId") long userId,
+            @Param("namePattern") String namePattern,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            Sort sort
     );
 
-    Optional<Ingredient> findByIdAndGroupId(Long id, Long groupId);
+    @Query("""
+        SELECT i
+        FROM Ingredient i
+        WHERE i.id = :ingredientId
+          AND i.groupId = :groupId
+          AND (i.shared = true OR i.ownerId = :userId)
+        """)
+    Optional<Ingredient> findVisibleIngredient(
+            @Param("groupId") long groupId,
+            @Param("ingredientId") long ingredientId,
+            @Param("userId") long userId
+    );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
@@ -39,19 +56,6 @@ public interface IngredientRepository extends JpaRepository<Ingredient,Long> {
     Optional<Ingredient> findForUpdate(
             @Param("ingredientId")long ingredientId,
             @Param("groupId")long groupId
-    );
-
-    List<Ingredient> findAllByGroupId(Long groupId,Sort sort);
-
-    List<Ingredient> findAllByGroupIdAndNameContaining(
-            Long groupId,String keyword,Sort sort);
-
-    List<Ingredient> findAllByGroupIdAndExpiresAtBetween(
-            Long groupId,LocalDate from,LocalDate to,Sort sort
-    );
-
-    List<Ingredient> findAllByGroupIdAndNameContainingAndExpiresAtBetween(
-            Long groupId,String keyword,LocalDate from,LocalDate to,Sort sort
     );
 
     //알림 매서드 확인용
