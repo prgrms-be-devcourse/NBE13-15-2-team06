@@ -536,4 +536,13 @@ class NotificationServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(errorCode);
     }
+
+    //상태 변화시 알림삭제 테스트
+    @Test
+    @DisplayName("재료 알림 삭제 - 재료 id로 한 번에 삭제")
+    void clearIngredientNotifications() {
+        notificationService.clearIngredientNotifications(INGREDIENT_ID);
+
+        verify(notificationRepository).deleteByIngredientId(INGREDIENT_ID);
+    }
 }

@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class NotificationService implements NotificationSettingManager {
+public class NotificationService implements NotificationSettingManager, NotificationCleaner {
     private final NotificationRepository notificationRepository;
     private final NotificationSettingRepository notificationSettingRepository;
     private final FridgeMemberRepository fridgeMemberRepository;
@@ -239,6 +239,13 @@ public class NotificationService implements NotificationSettingManager {
             NotificationType type,
             LocalDate expiresAt
     ) {
+    }
+
+    //Notification Cleaner 구현
+    @Override
+    @Transactional
+    public void clearIngredientNotifications(Long ingredientId){
+        notificationRepository.deleteByIngredientId(ingredientId);
     }
 
 }
