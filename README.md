@@ -12,7 +12,7 @@
 | 냉장고 및 구성원 | 냉장고 생성·조회·수정·삭제, 초대 코드로 가입 신청, 관리자 승인·거절, 구성원 역할 변경·제외 및 자진 탈퇴 |
 | 식재료 | 등록·목록·상세 조회, 기본 정보·메모·공용 여부 수정, 이름 검색, 유통기한 임박 필터, 유통기한·등록일 정렬 |
 | 재고 및 변경 이력 | 일부 소비, 전량 소비·폐기 처리, 식재료별 변경 이력과 냉장고별 변경 이력 조회 |
-| 유통기한 알림 | 유통기한 3일 전과 당일 인앱 알림 생성, 알림 조회 및 읽음 처리, 냉장고별 알림 설정과 사용자별 수신 시간 설정 |
+| 유통기한 알림 | 유통기한 3일 전과 당일 인앱 알림 생성, 전체·냉장고별 알림의 커서 기반 조회와 읽음 처리, 냉장고별 알림 설정과 사용자별 정시 수신 설정 |
 
 ### 공용 냉장고 이용 흐름
 
@@ -31,6 +31,7 @@
 | 인증 | JWT(JJWT 0.12.6), Kakao OAuth 2.0 |
 | 프론트엔드 | React 18, Vite 5, React Router |
 | 빌드 및 API 문서 | Gradle Wrapper, springdoc-openapi, Swagger UI |
+| 모니터링 | Spring Boot Actuator, Micrometer, Prometheus, Grafana (선택) |
 
 React 개발 서버는 `/api` 요청을 Spring Boot 서버로 전달합니다. Spring Boot는 사용자·냉장고·식재료·변경 이력·알림을 MySQL에 저장하고, Redis에는 인증 세션과 로그아웃한 액세스 토큰의 차단 정보를 저장합니다.
 
@@ -44,7 +45,9 @@ React 개발 서버는 `/api` 요청을 Spring Boot 서버로 전달합니다. S
 - **같은 키와 같은 수량**으로 재요청하면 저장된 응답을 반환합니다. 예를 들어 달걀 5개 중 2개를 소비한 요청을 재전송해도 잔량은 3개이고 소비 이력은 한 건입니다.
 - **같은 키에 다른 수량**을 보내면 `409 Conflict`를 반환합니다. 키는 그룹·식재료·사용자 단위로 구분합니다.
 
-현재 React 화면의 소비 요청은 이 헤더를 보내지 않습니다. 위 동작은 헤더를 직접 지정한 API 호출에 적용됩니다.
+React 화면은 새 소비 요청마다 `Idempotency-Key`를 발급하고, 응답을 기다리는 동안 소비 버튼을 비활성화합니다. 성공 응답을 받으면 남은 수량을 화면에 반영하고 키를 폐기합니다. 다음 소비에는 새 키를 사용합니다.
+
+네트워크 끊김, 시간 초과, 서버 오류(5xx)로 처리 결과를 확인할 수 없으면 키와 요청 수량을 `sessionStorage`에 보관합니다. 사용자가 ‘다시 보내기’를 누르면 같은 키와 수량을 전송합니다. 서버에 이미 처리한 기록이 있으면 최초 응답을 반환하므로 수량 차감과 변경 이력 기록은 한 번만 반영됩니다.
 
 ### 인증 토큰 재발급 및 로그아웃
 
@@ -53,6 +56,10 @@ React 개발 서버는 `/api` 요청을 Spring Boot 서버로 전달합니다. S
 ### 유통기한 알림 중복 방지
 
 스케줄러는 보관 중인 식재료 가운데 유통기한이 3일 뒤이거나 오늘인 항목을 확인하고, 설정된 수신 시간에 인앱 알림을 생성합니다. 사용자·식재료·알림 유형·유통기한 조합으로 기존 알림을 확인하며, MySQL의 유니크 제약 조건도 같은 조합으로 중복 저장을 막습니다.
+
+### 알림 목록의 커서 기반 조회
+
+최신순 알림을 조회하는 사이에 새 알림이 들어오면, 건너뛸 개수로 다음 페이지를 찾는 방식에서는 이미 본 알림이 다시 나올 수 있습니다. 현재 전체·냉장고별 알림 API는 마지막으로 본 알림 ID보다 작은 ID를 조회합니다. 화면의 ‘알림 더 보기’는 응답의 `nextCursor`를 다음 요청에 사용합니다.
 
 ## ERD
 
@@ -73,9 +80,12 @@ ERD는 [schema.sql](src/main/resources/db/schema.sql)의 테이블 9개와 기�
 | 식재료 | `POST /api/v1/groups/{groupId}/ingredients` | 식재료 등록 |
 | 소비 | `POST /api/v1/groups/{groupId}/ingredients/{ingredientId}/consumptions` | 지정 수량 소비 |
 | 변경 이력 | `GET /api/v1/groups/{groupId}/histories` | 냉장고별 변경 이력 조회 |
-| 알림 | `GET /api/v1/notifications` | 내 알림 목록 조회 |
+| 알림 | `GET /api/v1/notifications` | 내 전체 알림 목록 조회 |
+| 알림 | `GET /api/v1/fridges/{fridgeId}/notifications` | 특정 냉장고에서 받은 내 알림 목록 조회 |
 
 식재료 API의 `groupId`와 냉장고 API의 `fridgeId`에는 같은 냉장고 ID를 사용합니다. 예를 들어 목록 조회에 `?expiringWithinDays=3&sort=expiresAt,asc`를 붙이면 오늘부터 3일 뒤까지 유통기한이 도래하는 식재료를 유통기한이 빠른 순서로 조회합니다.
+
+알림 목록의 첫 요청에서는 `cursor`를 생략합니다. 응답의 `hasNext`가 `true`이면 `nextCursor`를 다음 요청의 `cursor`에 넣습니다. `size`의 기본값은 20개이며 최대 50개까지 조회할 수 있습니다.
 
 ## 로컬 실행
 
@@ -107,6 +117,8 @@ Windows PowerShell에서는 `.\gradlew.bat bootRun`을 실행합니다.
 
 ### 3. 프론트엔드 실행
 
+`package.json`은 `src/fridge-front`에 있습니다. 프로젝트 루트에서 아래 순서로 실행합니다.
+
 ```bash
 cd src/fridge-front
 npm ci
@@ -114,6 +126,12 @@ npm run dev
 ```
 
 [http://localhost:3000](http://localhost:3000)에 접속합니다. 카카오 로그인을 사용할 경우 [프론트엔드 환경 변수 예제](src/fridge-front/.env.example)를 같은 폴더에 `.env`로 복사합니다. 프론트엔드의 `VITE_KAKAO_REDIRECT_URI`, 백엔드의 `KAKAO_REDIRECT_URI`, Kakao Developers에 등록한 콜백 주소를 일치시킵니다. 로컬 프론트엔드의 콜백 경로는 `http://localhost:3000/oauth/kakao/callback`입니다.
+
+### 모니터링 (선택)
+
+Spring Boot Actuator가 `/actuator/prometheus`에 서버 지표를 노출합니다. Prometheus가 15초마다 지표를 수집하고, Grafana에서 요청 수, 응답 시간, JVM 메모리, DB 커넥션 등을 확인할 수 있습니다.
+
+Grafana와 프론트엔드 개발 서버는 기본으로 호스트 포트 `3000`을 사용합니다. 함께 실행할 때는 로컬의 `docker-compose.monitoring.yaml`에서 Grafana 포트 매핑을 `3001:3000`으로 바꾸고 `http://localhost:3001`로 접속합니다. 실행 방법과 데이터 소스 설정은 [모니터링 실행 가이드](monitoring/monitoring-guide.md)를 참고하세요.
 
 ### 테스트
 
@@ -123,11 +141,11 @@ npm run dev
 
 | 팀원 | 담당 영역 | 주요 구현 |
 | --- | --- | --- |
-| [@lasldl](https://github.com/lasldl) | 인증·사용자, 프론트엔드 | 이메일·카카오 로그인, 사용자 프로필, JWT 발급·재발급·로그아웃, 공통 응답·예외 처리, React 화면과 API 연결 |
-| [@rojuncha](https://github.com/rojuncha) | 냉장고 그룹, 냉장고별 변경 이력 | 냉장고 생성·조회·수정, 초대 코드, 냉장고 단위 변경 이력 조회·페이징, Swagger 설정 |
-| [@sunghun1101](https://github.com/sunghun1101) | 그룹 구성원, 가입 신청 | 구성원 조회·역할 변경·제외·탈퇴, 가입 신청 승인·거절, 관리자 냉장고 삭제 |
-| [@hsubin756-pixel](https://github.com/hsubin756-pixel) | 식재료, 식재료별 변경 이력 | 식재료 등록·조회·수정, 검색·정렬·임박 조회, 소비·폐기·공용 여부 변경, 식재료 단위 변경 이력, 소비 중복 차감 방지 |
-| [@nananatr1231](https://github.com/nananatr1231) | 유통기한 알림 | 유통기한 알림 스케줄러, 알림 설정·조회·읽음 처리, 알림 중복 생성 방지 |
+| [이재민(https://github.com/lasldl) | 인증·사용자, 프론트엔드 | 이메일·카카오 로그인, 사용자 프로필, JWT 발급·재발급·로그아웃, 공통 응답·예외 처리, React 화면과 API 연결 |
+| [차호준](https://github.com/rojuncha) | 냉장고 그룹, 냉장고별 변경 이력 | 냉장고 생성·조회·수정, 초대 코드, 냉장고 단위 변경 이력 조회·페이징, Swagger 설정 |
+| [박성훈](https://github.com/sunghun1101) | 그룹 구성원, 가입 신청 | 구성원 조회·역할 변경·제외·탈퇴, 가입 신청 승인·거절, 관리자 냉장고 삭제 |
+| [한수빈](https://github.com/hsubin756-pixel) | 식재료, 식재료별 변경 이력 | 식재료 등록·조회·수정, 검색·정렬·임박 조회, 소비·폐기·공용 여부 변경, 식재료 단위 변경 이력, 소비 중복 차감 방지 |
+| [정예나](https://github.com/nananatr1231) | 유통기한 알림 | 유통기한 알림 스케줄러, 알림 설정·커서 기반 조회·읽음 처리, 알림 중복 생성 방지 |
 
 ## 협업 방식
 
