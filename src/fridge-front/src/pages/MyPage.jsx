@@ -38,15 +38,19 @@ export default function MyPage() {
   );
 }
 
+// 서버는 알림을 1시간 단위로 보낸다(notification.scheduler.time-unit-minutes = 60).
+// 분 단위로 고르면 NOTIFICATION_INVALID_TIME 오류가 나므로, 처음부터 정시만 고르게 한다.
+const HOURS = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'));
+
 function NotificationTimeSection() {
-  const [time, setTime] = useState('');
+  const [hour, setHour] = useState('');
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     userApi
         .getNotificationTime()
-        .then((data) => setTime(data?.notifyTime?.slice(0, 5) ?? ''))
+        .then((data) => setHour(data?.notifyTime?.slice(0, 2) ?? '09'))
         .catch(setError);
   }, []);
 
@@ -55,7 +59,7 @@ function NotificationTimeSection() {
     setError(null);
     setSaved(false);
     try {
-      await userApi.updateNotificationTime(time);
+      await userApi.updateNotificationTime(`${hour}:00`);
       setSaved(true);
     } catch (e) {
       setError(e);
@@ -65,9 +69,15 @@ function NotificationTimeSection() {
   return (
       <section className="section">
         <h2 className="section__title">알림 받을 시간</h2>
-        <p className="muted">소비기한이 다가온 식재료를 매일 이 시간에 알려 드려요.</p>
+        <p className="muted">소비기한이 다가온 식재료를 매일 이 시간에 알려 드려요. 모든 냉장고에 똑같이 적용돼요.</p>
         <form className="inline-form" onSubmit={handleSubmit}>
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} required aria-label="알림 시간" />
+          <select value={hour} onChange={(e) => setHour(e.target.value)} required aria-label="알림 시간">
+            {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {h}:00
+                </option>
+            ))}
+          </select>
           <button type="submit" className="button button--quiet">
             시간 저장
           </button>

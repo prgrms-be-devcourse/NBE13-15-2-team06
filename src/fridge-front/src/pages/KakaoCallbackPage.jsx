@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorNote } from '../components/ui';
+import AuthFrame from '../components/AuthFrame';
 
 export default function KakaoCallbackPage() {
   const { signIn } = useAuth();
@@ -24,27 +25,26 @@ export default function KakaoCallbackPage() {
     }
 
     authApi
-      .kakao(code)
-      .then((result) => {
-        signIn(result);
-        navigate(result.nicknameRequired ? '/nickname' : '/fridges', { replace: true });
-      })
-      .catch(setError);
+        .kakao(code)
+        .then((result) => {
+          signIn(result);
+          navigate(result.nicknameRequired ? '/nickname' : '/fridges', { replace: true });
+        })
+        .catch(setError);
   }, [navigate, signIn]);
 
   return (
-    <div className="auth">
-      <h1 className="auth__title">카카오 로그인</h1>
-      {error ? (
-        <>
-          <ErrorNote error={error} />
-          <Link to="/login" className="button">
-            로그인 화면으로
-          </Link>
-        </>
-      ) : (
-        <p className="muted">로그인하는 중…</p>
-      )}
-    </div>
+      <AuthFrame title="카카오 로그인">
+        {error ? (
+            <>
+              <ErrorNote error={error} />
+              <Link to="/login" className="button">
+                로그인 화면으로
+              </Link>
+            </>
+        ) : (
+            <p className="muted">로그인하는 중…</p>
+        )}
+      </AuthFrame>
   );
 }

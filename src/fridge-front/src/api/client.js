@@ -83,29 +83,58 @@ function expireSession() {
   window.dispatchEvent(new Event('auth:expired'));
 }
 
-export async function request(path, { method = 'GET', body, params } = {}, isRetry = false) {
+// 서버가 요청을 처리했는지 알 수 없는 실패인지 판단한다.
+// - 응답 자체를 못 받음(네트워크 끊김, 시간 초과): status 0
+// - 5xx: 서버나 프록시 쪽 오류라 처리 도중 끊겼을 수 있음
+// 4xx는 서버가 요청을 받고 거절한 것이라 "처리되지 않았다"고 확신할 수 있다.
+export function isOutcomeUnknown(error) {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
+}
+
+async function send(url, options, timeoutMs) {
+  if (!timeoutMs) return fetch(url, options);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * @param path     /api/v1 뒤의 경로
+ * @param options  method, body, params, headers(추가 헤더), timeoutMs(응답 대기 한도)
+ */
+export async function request(path, options = {}, isRetry = false) {
+  const { method = 'GET', body, params, headers: extraHeaders, timeoutMs } = options;
   const token = tokenStore.get();
-  const headers = {};
+  const headers = { ...extraHeaders };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response;
   try {
-    response = await fetch(buildUrl(path, params), {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
+    response = await send(
+        buildUrl(path, params),
+        { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined },
+        timeoutMs,
+    );
+  } catch (e) {
+    if (e?.name === 'AbortError') {
+      throw new ApiError(0, 'TIMEOUT', '서버 응답이 너무 늦어요. 잠시 후 다시 시도해 주세요.');
+    }
     throw new ApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없습니다. 스프링 서버가 8080 포트에서 실행 중인지 확인하세요.');
   }
 
   // 토큰을 보냈는데 401이면 Access Token이 만료됐거나 로그아웃된 것.
   // (로그인 실패처럼 토큰 없이 보낸 401은 여기에 해당하지 않는다.)
+  // 재시도할 때는 options를 그대로 넘겨서, Idempotency-Key 같은 추가 헤더도 똑같이 보낸다.
   if (response.status === 401 && token && !isRetry) {
     const reissued = await reissue();
     if (reissued) {
-      return request(path, { method, body, params }, true);
+      return request(path, options, true);
     }
     expireSession();
   }
