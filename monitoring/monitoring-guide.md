@@ -43,7 +43,7 @@ DOWN이면 1번의 스프링 서버가 떠 있는지 봅니다.
 
 ## 3. Grafana에 데이터 소스 등록
 
-1. http://localhost:3000 에 접속합니다. 초기 계정은 `admin` / `admin`이고, 비밀번호 변경 화면은 Skip 해도 됩니다.
+1. http://localhost:3001 에 접속합니다. 초기 계정은 `admin` / `admin`이고, 비밀번호 변경 화면은 Skip 해도 됩니다.
 2. 왼쪽 메뉴 **Connections → Data sources → Add new data source → Prometheus**를 고릅니다.
 3. URL에 `http://prometheus:9090`을 입력합니다. (`localhost`가 아닙니다. 아래 "자주 막히는 곳" 참고)
 4. 맨 아래 **Save & test**를 눌러 초록색 성공 문구를 확인합니다.

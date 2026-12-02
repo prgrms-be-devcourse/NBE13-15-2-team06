@@ -6,5 +6,5 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface ExpiringIngredientReader {
-    List<ExpiringIngredient> findStoredByExpiresAtIn(List<LocalDate> dates);
+    List<ExpiringIngredient> findStoredExpiring(LocalDate today, int defaultDays);
 }

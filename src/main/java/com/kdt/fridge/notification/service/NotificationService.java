@@ -157,40 +157,52 @@ public class NotificationService implements NotificationSettingManager {
 
     //스케줄러 알림 처리 매서드
     @Transactional
-    public void sendNotifications(LocalDate today, LocalDate soonDate, LocalTime currentHour) {
+    public void sendNotifications(LocalDate today, int defaultDays, LocalTime currentTime) {
+        //알림 대상인 ingredients List 조회
         List<ExpiringIngredient> ingredients =
-                expiringIngredientReader.findStoredByExpiresAtIn(List.of(today, soonDate));
+                expiringIngredientReader.findStoredExpiring(today, defaultDays);
         if (ingredients.isEmpty()) return;
 
+        //위 List의 재료가 들은 냉장고(group_id)를 Set에 모음
         Set<Long> groupIds = ingredients.stream()
                 .map(ExpiringIngredient::groupId)
                 .collect(Collectors.toSet());
 
+        //이번 시각에 수신 설정이 켜진 사용자&냉장고 List 조회
         List<NotificationSetting> settings = notificationSettingRepository
-                .findAllByGroupIdInAndEnabledTrueAndNotifyTime(groupIds, currentHour);
+                .findAllByGroupIdInAndEnabledTrueAndNotifyTime(groupIds, currentTime);
         if (settings.isEmpty()) return;
 
-        //보낸 기록 Set
+        //알림대상인 재료id List를 Set에 모음
         Set<Long> ingredientIds = ingredients.stream()
                 .map(ExpiringIngredient::ingredientId)
                 .collect(Collectors.toSet());
 
-        List<Notification> notificationList = notificationRepository.findByIngredientIdInAndExpiresAtIn(ingredientIds,List.of(today, soonDate));
+        //대상 재료들의 만료일을 Set에 모음
+        Set<LocalDate> expiresAts = ingredients
+                .stream()
+                .map(ExpiringIngredient::expiresAt)
+                .collect(Collectors.toSet());
+
+        //위 두 Set으로 현존하는 알림 리스트 가져오고, Set 생성
+        List<Notification> notificationList = notificationRepository
+                .findByIngredientIdInAndExpiresAtIn(ingredientIds,expiresAts);
         Set<NotificationKey> historySet = notificationList.stream()
                 .map(n-> new NotificationKey(n.getUserId(), n.getIngredientId(), n.getType(), n.getExpiresAt()))
                 .collect(Collectors.toSet());
 
-        // groupId -> (userId -> 설정)
+        // 알림 대상 사용자&냉장고 리스트를 Map으로 구성
         Map<Long, Map<Long, NotificationSetting>> settingMap = settings.stream()
                 .collect(Collectors.groupingBy(NotificationSetting::getGroupId,
                         Collectors.toMap(NotificationSetting::getUserId, s -> s)));
 
+        // 냉장고와 관리자도 Map으로 조회
         Map<Long, Set<Long>> adminMap = groupAdminReader.findAdminIdsByGroupIds(settingMap.keySet());
 
+        //최종 수신자 Set을 만들고 알림 유형 결정, 중복확인, 생성
         for (ExpiringIngredient ingredient : ingredients) {
             Map<Long, NotificationSetting> groupSettings = settingMap.get(ingredient.groupId());
             if (groupSettings == null) continue;
-
             Set<Long> receivers = new HashSet<>();
 
             // 주인 본인
