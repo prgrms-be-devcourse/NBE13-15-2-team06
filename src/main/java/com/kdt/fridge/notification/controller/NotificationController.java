@@ -20,7 +20,7 @@ public class NotificationController {
     private final NotificationService notificationService;
 
     //알림 목록 전체 조회
-    @Operation(summary = "알림 목록 조회", description = "내가 받은 모든 알림을 최신순으로 조회")
+    @Operation(summary = "알림 목록 조회", description = "사용자가 받은 모든 처리되지 않은 재료의 알림을 오래된 순으로 조회. 첫 요청은 cursor 없이, 다음 요청은 응답의 nextCursor 전달")
     @GetMapping("/notifications")
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<NotificationCursorResponse> getNotifications(@AuthenticationPrincipal Long userId,
@@ -30,7 +30,7 @@ public class NotificationController {
     }
 
     //알림 목록 그룹 조회
-    @Operation(summary = "냉장고별 알림 목록 조회", description = "해당 냉장고에서 받은 내 알림을 최신순으로 조회. 구성원만 가능")
+    @Operation(summary = "냉장고별 알림 목록 조회", description = "사용자가 해당 냉장고에서 받은 처리되지 않은 재료의 알림을 오래된 순으로 조회. 첫 요청은 cursor 없이, 다음 요청은 응답의 nextCursor 전달. 구성원만 가능")
     @GetMapping("/fridges/{fridgeId}/notifications")
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<NotificationCursorResponse> getGroupNotifications(@AuthenticationPrincipal Long userId,

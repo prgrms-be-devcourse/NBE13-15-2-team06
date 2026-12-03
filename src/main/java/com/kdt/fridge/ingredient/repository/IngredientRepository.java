@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -54,9 +53,6 @@ public interface IngredientRepository extends JpaRepository<Ingredient,Long> {
             Long groupId,String keyword,LocalDate from,LocalDate to,Sort sort
     );
 
-    //알림 매서드 확인용
-    List<Ingredient> findAllByStatusAndExpiresAtIn(String status, Collection<LocalDate> expiresAts);
-
     @Modifying
     @Transactional
     @Query(value = """
@@ -72,4 +68,18 @@ public interface IngredientRepository extends JpaRepository<Ingredient,Long> {
             LIMIT 500
             """, nativeQuery = true)
     int deleteConsumedThrough(@Param("cutoff") LocalDateTime cutoff);
+
+    // 알림용: 만료일이 오늘이거나, 오늘 + 재료별 알림 일수(없으면 기본값)인 보관 중 재료
+    @Query(value = """
+        SELECT * FROM ingredients
+        WHERE status = :status
+          AND expires_at IS NOT NULL
+          AND (
+              expires_at = :today
+              OR expires_at = DATE_ADD(:today, INTERVAL COALESCE(notify_days_before, :defaultDays) DAY)
+          )
+        """, nativeQuery = true)
+    List<Ingredient> findExpiringForNotification(@Param("status") String status,
+                                                 @Param("today") LocalDate today,
+                                                 @Param("defaultDays") int defaultDays);
 }

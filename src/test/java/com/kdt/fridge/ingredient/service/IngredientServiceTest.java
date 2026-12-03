@@ -9,6 +9,7 @@ import com.kdt.fridge.ingredient.repository.IngredientConsumptionRequestReposito
 import com.kdt.fridge.ingredient.repository.IngredientConsumptionRequestRepository.CompletedRequest;
 import com.kdt.fridge.ingredient.repository.IngredientRepository;
 import com.kdt.fridge.groupmember.repository.FridgeMemberRepository;
+import com.kdt.fridge.notification.service.NotificationCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +46,9 @@ class IngredientServiceTest {
     @Mock
     private FridgeMemberRepository fridgeMemberRepository;
 
+    @Mock
+    private NotificationCleaner notificationCleaner;
+
     private IngredientService ingredientService;
     private Ingredient ingredient;
 
@@ -54,7 +58,8 @@ class IngredientServiceTest {
                 ingredientRepository,
                 consumptionRequestRepository,
                 ingredientHistoryRepository,
-                fridgeMemberRepository
+                fridgeMemberRepository,
+                notificationCleaner
         );
 
         ingredient = new Ingredient(
@@ -148,5 +153,20 @@ class IngredientServiceTest {
                 eq(quantityChange),
                 any(LocalDateTime.class)
         );
+    }
+
+    //상태 변화시 알림삭제 테스트
+    @Test
+    void 전량_소비하면_해당_재료의_알림을_삭제한다() {
+        ingredientService.consume(GROUP_ID, INGREDIENT_ID, USER_ID, 5L, null);
+
+        verify(notificationCleaner).clearIngredientNotifications(INGREDIENT_ID);
+    }
+
+    @Test
+    void 일부만_소비하면_알림을_삭제하지_않는다() {
+        ingredientService.consume(GROUP_ID, INGREDIENT_ID, USER_ID, 2L, null);
+
+        verify(notificationCleaner, never()).clearIngredientNotifications(anyLong());
     }
 }
