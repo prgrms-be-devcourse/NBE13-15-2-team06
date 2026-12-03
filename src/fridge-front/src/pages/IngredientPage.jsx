@@ -7,7 +7,7 @@ import { useLoad } from '../api/useLoad';
 import { useAuth } from '../auth/AuthContext';
 import ExpiryTape from '../components/ExpiryTape';
 import { Empty, ErrorNote, Field, Loading } from '../components/ui';
-import { ACTION_LABEL, formatDate, formatDateTime, STATUS_LABEL } from '../components/format';
+import { ACTION_LABEL, formatDate, formatDateTime, isAdminRole, STATUS_LABEL } from '../components/format';
 
 export default function IngredientPage() {
     const { fridgeId, ingredientId } = useParams();
@@ -35,7 +35,7 @@ export default function IngredientPage() {
 
     // 서버 권한 규칙과 같게 맞춘다. 버튼을 미리 숨겨서 403을 보지 않게 하려는 용도이고, 최종 판단은 서버가 한다.
     const isOwner = me != null && item.ownerId === me.userId;
-    const isAdmin = fridge?.myRole === 'ADMIN';
+    const isAdmin = isAdminRole(fridge?.myRole); // 관리자·슈퍼 관리자
     const canConsume = item.shared || isOwner;
     const canManage = isAdmin || (!item.shared && isOwner); // 버리기, 메모, 공동·개인 전환
     const canEdit = item.shared ? isAdmin : isOwner; // 이름·기한 등 정보 수정
