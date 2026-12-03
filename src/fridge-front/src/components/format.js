@@ -17,8 +17,24 @@ export function formatDateTime(value) {
   return `${formatDate(value)} ${value.slice(11, 16)}`;
 }
 
+// 백엔드 구성원 역할 enum과 같은 값. 이름이 바뀌면 여기만 고친다.
+export const ROLE = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  ADMIN: 'ADMIN',
+  MEMBER: 'MEMBER',
+};
+
+// 관리자 권한이 있는 역할: 관리자와, 그보다 위인 슈퍼 관리자
+export function isAdminRole(role) {
+  return role === ROLE.ADMIN || role === ROLE.SUPER_ADMIN;
+}
+
 export const STATUS_LABEL = { STORED: '보관 중', CONSUMED: '다 먹음', DISCARDED: '버림' };
-export const ROLE_LABEL = { ADMIN: '관리자', MEMBER: '구성원' };
+export const ROLE_LABEL = {
+  [ROLE.SUPER_ADMIN]: '슈퍼 관리자',
+  [ROLE.ADMIN]: '관리자',
+  [ROLE.MEMBER]: '구성원',
+};
 export const ACTION_LABEL = {
   CREATE: '등록',
   CONSUME: '소비',
