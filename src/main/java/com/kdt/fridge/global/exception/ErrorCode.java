@@ -100,7 +100,7 @@ public enum ErrorCode {
 
     // 구성원 관리 에러코드
     ALREADY_FRIDGE_MEMBER(HttpStatus.CONFLICT, "ALREADY_FRIDGE_MEMBER", "이미 냉장고 구성원입니다."),
-    CANNOT_KICK_SELF(HttpStatus.BAD_REQUEST, "CANNOT_KICK_SELF", "자기 자신은 추방할 수 없습니다. 탈퇴를 이용해 주세요."),
+    CANNOT_KICK_SELF(HttpStatus.BAD_REQUEST, "CANNOT_KICK_SELF", "자기 자신은 강퇴할 수 없습니다. 냉장고 나가기를 이용해 주세요."),
     DUPLICATE_JOIN_REQUEST(HttpStatus.CONFLICT, "DUPLICATE_JOIN_REQUEST", "이미 처리 대기 중인 참여 신청이 있습니다."),
     INVALID_INVITE_CODE(HttpStatus.NOT_FOUND, "INVALID_INVITE_CODE", "유효하지 않은 초대 코드입니다."),
     JOIN_REQUEST_ALREADY_PROCESSED(HttpStatus.CONFLICT, "JOIN_REQUEST_ALREADY_PROCESSED", "이미 처리된 참여 신청입니다."),
@@ -112,7 +112,7 @@ public enum ErrorCode {
     CANNOT_KICK_SUPER_ADMIN(HttpStatus.FORBIDDEN, "CANNOT_KICK_SUPER_ADMIN", "슈퍼관리자는 강퇴할 수 없습니다."),
     CANNOT_CHANGE_SUPER_ADMIN_ROLE(HttpStatus.BAD_REQUEST, "CANNOT_CHANGE_SUPER_ADMIN_ROLE", "슈퍼관리자 역할은 위임으로만 바꿀 수 있습니다."),
     CANNOT_TRANSFER_TO_SELF(HttpStatus.BAD_REQUEST, "CANNOT_TRANSFER_TO_SELF", "이미 슈퍼관리자입니다. 다른 구성원에게 위임해 주세요."),
-    SUPER_ADMIN_TRANSFER_REQUIRED(HttpStatus.CONFLICT, "SUPER_ADMIN_TRANSFER_REQUIRED", "슈퍼관리자는 다른 구성원에게 슈퍼관리자를 넘긴 뒤 탈퇴할 수 있습니다."),
+    SUPER_ADMIN_TRANSFER_REQUIRED(HttpStatus.CONFLICT, "SUPER_ADMIN_TRANSFER_REQUIRED", "슈퍼관리자는 다른 구성원에게 슈퍼관리자를 넘긴 뒤 냉장고를 나갈 수 있습니다."),
 
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "로그인이 만료되었습니다. 다시 로그인해 주세요."),
     REFRESH_TOKEN_REUSED(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_REUSED", "이미 사용된 토큰입니다. 보안을 위해 다시 로그인해 주세요."),

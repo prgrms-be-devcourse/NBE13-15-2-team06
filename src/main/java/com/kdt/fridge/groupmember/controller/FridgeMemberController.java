@@ -34,8 +34,8 @@ public class FridgeMemberController {
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, "구성원 목록을 조회했습니다.", members));
     }
 
-    // 본인 탈퇴
-    @Operation(summary = "냉장고 탈퇴", description = "본인이 냉장고에서 나감. 다른 구성원이 있으면 슈퍼관리자는 위임 후 탈퇴 가능. 마지막 구성원이면 냉장고 삭제")
+    // 냉장고 나가기
+    @Operation(summary = "냉장고 나가기", description = "본인이 냉장고에서 나감. 다른 구성원이 있으면 슈퍼관리자는 위임 후 나갈 수 있음. 마지막 구성원이면 냉장고 삭제")
     @DeleteMapping("/me")
     public ResponseEntity<Void> leave(
             @PathVariable Long fridgeId,

@@ -26,7 +26,7 @@ public class FridgeGroupController {
     private final FridgeGroupService fridgeGroupService;
 
     // 냉장고 생성
-    @Operation(summary = "냉장고 생성",description = "냉장고 운영자 권한 부여, 초대 코드 발급")
+    @Operation(summary = "냉장고 생성",description = "만든 사람이 슈퍼관리자(SUPER_ADMIN)가 됨, 초대 코드 발급")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<FridgeResponse> create(@AuthenticationPrincipal Long userId,
@@ -52,8 +52,8 @@ public class FridgeGroupController {
         return ApiResponse.of(HttpStatus.OK, "냉장고를 조회했습니다", response);
     }
 
-    // 냉장고 이름 수정 (ADMIN)
-    @Operation(summary = "냉장고 이름 수정", description = "운영자(ADMIN)만 가능")
+    // 냉장고 이름 수정 (관리자 이상)
+    @Operation(summary = "냉장고 이름 수정", description = "관리자 이상(관리자·슈퍼관리자) 가능")
     @PatchMapping("/{fridgeId}")
     public ApiResponse<FridgeResponse> updateName(@AuthenticationPrincipal Long userId,
                                                   @PathVariable Long fridgeId,
@@ -62,8 +62,8 @@ public class FridgeGroupController {
         return ApiResponse.of(HttpStatus.OK, "냉장고 이름이 수정되었습니다", response);
     }
 
-    // 초대 코드 조회 (ADMIN)
-    @Operation(summary = "초대 코드 조회", description = "운영자(ADMIN)만 가능")
+    // 초대 코드 조회 (관리자 이상)
+    @Operation(summary = "초대 코드 조회", description = "관리자 이상(관리자·슈퍼관리자) 가능")
     @GetMapping("/{fridgeId}/invite-code")
     public ApiResponse<InviteCodeResponse> getInviteCode(@AuthenticationPrincipal Long userId,
                                                          @PathVariable Long fridgeId) {
@@ -71,8 +71,8 @@ public class FridgeGroupController {
         return ApiResponse.of(HttpStatus.OK, "초대 코드를 조회했습니다", response);
     }
 
-    // 냉장고 삭제 (ADMIN)
-    @Operation(summary = "냉장고 삭제", description = "운영자(ADMIN)만 가능. 구성원, 참여 신청, 식재료, 알림도 함께 삭제")
+    // 냉장고 삭제 (슈퍼관리자만)
+    @Operation(summary = "냉장고 삭제", description = "슈퍼관리자만 가능. 구성원, 참여 신청, 식재료, 알림도 함께 삭제")
     @DeleteMapping("/{fridgeId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal Long userId,
