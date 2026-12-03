@@ -2,8 +2,8 @@ package com.kdt.fridge.user.client;
 
 import com.kdt.fridge.global.exception.BusinessException;
 import com.kdt.fridge.global.exception.ErrorCode;
-import com.kdt.fridge.user.client.dto.KakaoTokenResponse;
-import com.kdt.fridge.user.client.dto.KakaoUserResponse;
+import com.kdt.fridge.user.dto.KakaoTokenResponse;
+import com.kdt.fridge.user.dto.KakaoUserResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
