@@ -23,5 +23,9 @@ public interface NotificationRepository extends JpaRepository<Notification,Long>
     @Query("DELETE FROM Notification n WHERE n.ingredientId = :ingredientId") //JPQL문법
     void deleteByIngredientId (@Param("ingredientId") Long ingredientId);
 
+    //그룹 탈퇴에 따른 삭제용 매서드
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE n.userId = :userId AND n.groupId = :groupId") //JPQL문법
+    void deleteByUserIdAndGroupId (@Param("userId") Long userId, @Param("groupId") Long groupId);
 
 }

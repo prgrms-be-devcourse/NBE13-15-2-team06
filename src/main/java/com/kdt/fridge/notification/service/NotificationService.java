@@ -144,6 +144,7 @@ public class NotificationService implements NotificationSettingManager, Notifica
     @Override
     public void deleteSetting(Long userId, Long groupId) {
         notificationSettingRepository.deleteByUserIdAndGroupId(userId, groupId);
+        notificationRepository.deleteByUserIdAndGroupId(userId, groupId);
     }
 
     //알림 생성 매서드
