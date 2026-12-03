@@ -1,7 +1,6 @@
 package com.kdt.fridge.groupmember.entity;
 
 import com.kdt.fridge.fridgeGroup.entity.FridgeGroup;
-import com.kdt.fridge.groupmember.entity.MemberRole;
 import com.kdt.fridge.user.entity.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -9,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+
 
 // 냉장고 구성원 (사용자-냉장고 소속 관계와 역할)
 @Entity

@@ -4,6 +4,7 @@ import com.kdt.fridge.fridgeGroup.entity.FridgeGroup;
 import com.kdt.fridge.groupmember.entity.FridgeMember;
 import com.kdt.fridge.groupmember.entity.MemberRole;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -18,7 +19,8 @@ public interface FridgeMemberRepository extends JpaRepository<FridgeMember, Long
     // 냉장고 전체 구성원 조회
     List<FridgeMember> findAllByFridgeId(Long fridgeId);
 
-    // 가입 순 구성원 목록 조회
+    // 가입 순 구성원 목록 조회 (회원 정보도 한 번에 조회해 N+1 방지)
+    @EntityGraph(attributePaths = "user")
     List<FridgeMember> findAllByFridgeIdOrderByJoinedAtAscIdAsc(Long fridgeId);
 
     // 구성원 여부 확인
@@ -47,9 +49,9 @@ public interface FridgeMemberRepository extends JpaRepository<FridgeMember, Long
     // 냉장고 구성원 수
     long countByFridgeId(Long fridgeId);
 
+    // 여러 냉장고의 구성원 수 일괄 조회
     @Query("select m.fridge.id as fridgeId, count(m) as memberCount "
             + "from FridgeMember m where m.fridge.id in :fridgeIds group by m.fridge.id")
-        // 여러 냉장고의 구성원 수 일괄 조회
     List<FridgeMemberCount> countByFridgeIds(@Param("fridgeIds") List<Long> fridgeIds);
 
     interface FridgeMemberCount {
