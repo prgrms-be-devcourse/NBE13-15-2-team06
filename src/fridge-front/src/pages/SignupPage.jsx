@@ -6,7 +6,7 @@ import { ErrorNote, Field } from '../components/ui';
 import AuthFrame from '../components/AuthFrame';
 
 export default function SignupPage() {
-  const { signIn } = useAuth();
+  const { status, signIn } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -46,7 +46,7 @@ export default function SignupPage() {
             />
           </Field>
           <ErrorNote error={error} />
-          <button type="submit" className="button" disabled={submitting}>
+          <button type="submit" className="button" disabled={submitting || status === 'restoring'}>
             {submitting ? '가입 중…' : '가입하기'}
           </button>
         </form>

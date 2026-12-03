@@ -5,7 +5,10 @@ import { request } from './client';
 export const authApi = {
   signup: (email, password) => request('/auth/signup', { method: 'POST', body: { email, password } }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
-  kakao: (authorizationCode) => request('/auth/kakao', { method: 'POST', body: { authorizationCode } }),
+  // 서버가 state를 만들어 쿠키로 내려주고, state가 붙은 카카오 로그인 주소를 돌려준다.
+  kakaoAuthorizeUrl: () => request('/auth/kakao/authorize-url'),
+  kakao: (authorizationCode, state) =>
+      request('/auth/kakao', { method: 'POST', body: { authorizationCode, state } }),
   logout: () => request('/auth/logout', { method: 'POST' }),
 };
 

@@ -1,11 +1,10 @@
 package com.kdt.fridge.user.dto;
 
-import com.kdt.fridge.global.security.IssuedTokens;
 import com.kdt.fridge.user.entity.User;
 
+// Refresh Token은 본문에 넣지 않고 HttpOnly 쿠키로만 내려준다.
 public record LoginResponse(
         String accessToken,
-        String refreshToken,
         String tokenType,
         long expiresIn,
         Long userId,
@@ -13,10 +12,9 @@ public record LoginResponse(
         boolean nicknameRequired
 ) {
 
-    public static LoginResponse of(User user, IssuedTokens tokens, long expiresIn) {
+    public static LoginResponse of(User user, String accessToken, long expiresIn) {
         return new LoginResponse(
-                tokens.accessToken(),
-                tokens.refreshToken(),
+                accessToken,
                 "Bearer",
                 expiresIn,
                 user.getId(),
