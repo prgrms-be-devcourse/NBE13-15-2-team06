@@ -93,7 +93,7 @@ public class IngredientController {
 
     // 식재료 기본정보 수정 API — PATCH /api/v1/groups/{groupId}/ingredients/{ingredientId}
     @Operation(summary = "식재료 기본정보 수정",
-            description = "값을 보낸 항목만 수정. 공동 식재료는 운영자(ADMIN), 개인 식재료는 소유자만 가능")
+            description = "값을 보낸 항목만 수정. 공동 식재료는 관리자(ADMIN) 또는 슈퍼 관리자(SUPER_ADMIN), 개인 식재료는 소유자만 가능")
     @PatchMapping("/{ingredientId}")
     public ApiResponse<IngredientResponse> update(
             @PathVariable("groupId") long groupId,
