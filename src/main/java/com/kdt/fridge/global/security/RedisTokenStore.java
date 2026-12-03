@@ -2,17 +2,22 @@ package com.kdt.fridge.global.security;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 
 /**
- * 인증 관련 데이터를 Redis에 저장한다. 날아가도 다시 로그인하면 되는 데이터만 둔다.
+ * 로그인 세션을 Redis에 저장한다. 날아가도 다시 로그인하면 되는 데이터만 둔다.
  *
- * auth:session:{sessionId}      → 현재 유효한 Refresh Token의 id   (TTL: Refresh Token 유효 기간)
- * auth:user-sessions:{userId}   → 그 회원의 세션 id 목록(Set)       (비밀번호 변경 시 전체 로그아웃용)
- * auth:blacklist:{accessTokenId} → 로그아웃한 Access Token        (TTL: 토큰의 남은 유효 시간)
+ * auth:session:{sessionId}     → 현재 유효한 Refresh Token의 id (TTL: Refresh Token 유효 기간)
+ * auth:user-sessions:{userId}  → 그 회원의 세션 id 목록(Set)     (비밀번호 변경 시 전체 로그아웃용)
+ *
+ * 세션 키가 있는 동안만 그 세션의 Access Token이 통과한다(JwtAuthenticationFilter).
+ * 그래서 세션을 지우면 그 세션으로 발급된 Access Token도 만료 전이라도 바로 막힌다.
  */
 @Component
 @RequiredArgsConstructor
@@ -20,7 +25,28 @@ public class RedisTokenStore {
 
     private static final String SESSION_KEY = "auth:session:";
     private static final String USER_SESSIONS_KEY = "auth:user-sessions:";
-    private static final String BLACKLIST_KEY = "auth:blacklist:";
+
+    /**
+     * 비교·교체·만료 연장을 한 번에 처리한다. Redis는 스크립트를 실행하는 동안 다른 명령을 끼워 넣지 않으므로
+     * 검증과 교체 사이에 세션 값이 바뀌는 일이 없다.
+     *
+     * KEYS[1] 세션 키, KEYS[2] 회원별 세션 목록 키
+     * ARGV[1] 요청에 들어온 Refresh Token id, ARGV[2] 새 id, ARGV[3] 세션 id, ARGV[4] TTL(ms)
+     */
+    private static final RedisScript<String> ROTATE_SCRIPT = new DefaultRedisScript<>("""
+            local current = redis.call('GET', KEYS[1])
+            if not current then
+              return 'SESSION_NOT_FOUND'
+            end
+            if current ~= ARGV[1] then
+              redis.call('DEL', KEYS[1])
+              redis.call('SREM', KEYS[2], ARGV[3])
+              return 'REUSED'
+            end
+            redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[4])
+            redis.call('PEXPIRE', KEYS[2], ARGV[4])
+            return 'ROTATED'
+            """, String.class);
 
     private final StringRedisTemplate redisTemplate;
 
@@ -32,24 +58,29 @@ public class RedisTokenStore {
         redisTemplate.expire(userSessionsKey, ttl);
     }
 
-    /**
-     * 세션의 Refresh Token id를 새 값으로 바꾸고, 바꾸기 전 값을 돌려준다.
-     * 읽기와 쓰기를 GETSET 한 번으로 처리해서, 같은 토큰으로 동시에 재발급해도 한 요청만 이전 값을 맞힌다.
-     * 세션이 없으면(만료·로그아웃) null.
-     */
-    public String rotate(Long userId, String sessionId, String newRefreshTokenId, Duration ttl) {
-        String sessionKey = SESSION_KEY + sessionId;
-        String previous = redisTemplate.opsForValue().getAndSet(sessionKey, newRefreshTokenId);
-
-        if (previous == null) {
-            // 없는 세션에 GETSET을 하면 키가 새로 생기므로 바로 지운다.
-            redisTemplate.delete(sessionKey);
-            return null;
+    // 로그아웃·비밀번호 변경·재사용 감지로 지워진 세션이면 false
+    public boolean isSessionActive(String sessionId) {
+        if (sessionId == null) {
+            return false;
         }
+        return Boolean.TRUE.equals(redisTemplate.hasKey(SESSION_KEY + sessionId));
+    }
 
-        redisTemplate.expire(sessionKey, ttl);
-        redisTemplate.expire(USER_SESSIONS_KEY + userId, ttl);
-        return previous;
+    /**
+     * 요청에 들어온 Refresh Token id가 저장된 값과 같을 때만 새 id로 바꾼다.
+     * 다르면 이미 교체된 토큰이 다시 쓰인 것이므로 같은 스크립트 안에서 세션을 지운다.
+     */
+    public RotationResult rotate(Long userId, String sessionId,
+                                 String presentedRefreshTokenId, String newRefreshTokenId, Duration ttl) {
+        String result = redisTemplate.execute(
+                ROTATE_SCRIPT,
+                List.of(SESSION_KEY + sessionId, USER_SESSIONS_KEY + userId),
+                presentedRefreshTokenId,
+                newRefreshTokenId,
+                sessionId,
+                String.valueOf(ttl.toMillis())
+        );
+        return RotationResult.valueOf(result);
     }
 
     public void removeSession(Long userId, String sessionId) {
@@ -65,16 +96,5 @@ public class RedisTokenStore {
             sessionIds.forEach(sessionId -> redisTemplate.delete(SESSION_KEY + sessionId));
         }
         redisTemplate.delete(userSessionsKey);
-    }
-
-    public void blacklist(String accessTokenId, Duration remainingTime) {
-        if (remainingTime.isZero() || remainingTime.isNegative()) {
-            return; // 이미 만료된 토큰은 막을 필요가 없다.
-        }
-        redisTemplate.opsForValue().set(BLACKLIST_KEY + accessTokenId, "logout", remainingTime);
-    }
-
-    public boolean isBlacklisted(String accessTokenId) {
-        return Boolean.TRUE.equals(redisTemplate.hasKey(BLACKLIST_KEY + accessTokenId));
     }
 }

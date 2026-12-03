@@ -69,6 +69,10 @@ React 화면은 새 소비 요청마다 `Idempotency-Key`를 발급하고, 응�
 
 전체·냉장고별 알림 API는 알림 ID 오름차순으로 반환합니다. 화면에서 ‘알림 더 보기’를 누르면 직전 응답의 `nextCursor`를 보내고, 서버는 그 값보다 큰 ID의 알림을 조회합니다.
 
+### 알림 목록의 커서 기반 조회
+
+최신순 알림을 조회하는 사이에 새 알림이 들어오면, 건너뛸 개수로 다음 페이지를 찾는 방식에서는 이미 본 알림이 다시 나올 수 있습니다. 현재 전체·냉장고별 알림 API는 마지막으로 본 알림 ID보다 작은 ID를 조회합니다. 화면의 ‘알림 더 보기’는 응답의 `nextCursor`를 다음 요청에 사용합니다.
+
 ## ERD
 
 ![냉장고를 부탁해 ERD](./erd.png)
@@ -143,6 +147,12 @@ npm run dev
 Spring Boot Actuator가 `/actuator/prometheus`에 서버 지표를 노출합니다. Prometheus가 15초마다 지표를 수집하고, Grafana에서 요청 수, 응답 시간, JVM 메모리, DB 커넥션 등을 확인할 수 있습니다.
 
 로컬에서 Prometheus는 [http://localhost:9090](http://localhost:9090), Grafana는 [http://localhost:3001](http://localhost:3001)로 접속합니다. Actuator를 API 서버와 다른 포트에서 실행하려면 `MANAGEMENT_PORT`를 설정합니다. 실행 방법과 데이터 소스 설정은 [모니터링 실행 가이드](monitoring/monitoring-guide.md)를 참고하세요.
+
+### 모니터링 (선택)
+
+Spring Boot Actuator가 `/actuator/prometheus`에 서버 지표를 노출합니다. Prometheus가 15초마다 지표를 수집하고, Grafana에서 요청 수, 응답 시간, JVM 메모리, DB 커넥션 등을 확인할 수 있습니다.
+
+Grafana와 프론트엔드 개발 서버는 기본으로 호스트 포트 `3000`을 사용합니다. 함께 실행할 때는 로컬의 `docker-compose.monitoring.yaml`에서 Grafana 포트 매핑을 `3001:3000`으로 바꾸고 `http://localhost:3001`로 접속합니다. 실행 방법과 데이터 소스 설정은 [모니터링 실행 가이드](monitoring/monitoring-guide.md)를 참고하세요.
 
 ### 테스트
 

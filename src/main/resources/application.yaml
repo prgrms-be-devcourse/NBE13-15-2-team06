@@ -39,8 +39,25 @@ server:
 
 jwt:
   secret: ${JWT_SECRET}
-  access-token-expiration: 900000      # 밀리초, 30분
+  access-token-expiration: 900000      # 밀리초, 15분
   refresh-token-expiration: 1209600000  # 밀리초, 14일
+
+auth:
+  cookie:
+    secure: ${AUTH_COOKIE_SECURE:true}   # Refresh Token 쿠키의 Secure. 배포에서는 끄지 않는다.
+  login-limit:
+    max-failures-per-account: 5          # 같은 이메일로 이만큼 틀리면
+    max-failures-per-ip: 20              # 같은 IP에서 이만큼 틀리면
+    window-minutes: 15                   # 이 시간 동안 로그인을 막는다(429)
+  signup-limit:
+    max-attempts-per-ip: 10              # 같은 IP의 가입 시도 한도
+    window-minutes: 60
+
+springdoc:                               # 배포에서는 SWAGGER_ENABLED=false
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
 
 kakao:
   client-id: ${KAKAO_CLIENT_ID}
@@ -53,14 +70,22 @@ logging:
 
 notification:
   scheduler:
-    cron: "0 0 * * * *"
-    time-unit-minutes: 60     # 알림 입력 가능 시간단위 60=1시간 cron과 맞출 것.
-    expiring-soon-days: 3     # 임박 알림 기준일 (n일 전)
+    cron: "0 * * * * *"
+    time-unit-minutes: 1     # 알림 입력 가능 시간단위 1=1분 cron과 맞출 것.
+    default-expiring-soon-days: 3     # null일 경우 임박 알림 기준일 기본값 (n일 전)
   paging:
     max-page-size: 50
 
 management:
+  server:
+    port: ${MANAGEMENT_PORT:8080}     # 배포 시 다른 포트로 분리하고 그 포트는 외부에서 막는다
   endpoints:
     web:
       exposure:
         include: health, prometheus
+
+springdoc:                            # 배포 시 SWAGGER_ENABLED=false 로 끈다
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
