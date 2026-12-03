@@ -1,4 +1,4 @@
-package com.kdt.fridge.user.client.dto;
+package com.kdt.fridge.user.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 

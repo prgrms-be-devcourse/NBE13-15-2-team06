@@ -1,16 +1,13 @@
 package com.kdt.fridge.user.dto;
 
-import com.kdt.fridge.global.security.IssuedTokens;
-
-// 재발급하면 Access Token과 Refresh Token을 둘 다 새로 준다(Rotation). 이전 Refresh Token은 더 이상 쓸 수 없다.
+// 재발급하면 Access Token은 본문으로, 새 Refresh Token은 쿠키로 준다(Rotation).
 public record TokenReissueResponse(
         String accessToken,
-        String refreshToken,
         String tokenType,
         long expiresIn
 ) {
 
-    public static TokenReissueResponse of(IssuedTokens tokens, long expiresIn) {
-        return new TokenReissueResponse(tokens.accessToken(), tokens.refreshToken(), "Bearer", expiresIn);
+    public static TokenReissueResponse of(String accessToken, long expiresIn) {
+        return new TokenReissueResponse(accessToken, "Bearer", expiresIn);
     }
 }
