@@ -13,12 +13,14 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.time.Duration;
 
 @Component
 public class KakaoOAuthClient {
 
+    private static final String AUTHORIZE_URI = "https://kauth.kakao.com/oauth/authorize";
     private static final String TOKEN_URI = "https://kauth.kakao.com/oauth/token";
     private static final String USER_INFO_URI = "https://kapi.kakao.com/v2/user/me";
 
@@ -38,6 +40,18 @@ public class KakaoOAuthClient {
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.redirectUri = redirectUri;
+    }
+
+    // 로그인 시작 주소. client-id·redirect-uri를 서버 설정 한 곳에서만 관리한다(시크릿은 넣지 않는다).
+    public String buildAuthorizeUrl(String state) {
+        return UriComponentsBuilder.fromUriString(AUTHORIZE_URI)
+                .queryParam("response_type", "code")
+                .queryParam("client_id", clientId)
+                .queryParam("redirect_uri", redirectUri)
+                .queryParam("state", state)
+                .encode()
+                .build()
+                .toUriString();
     }
 
     public Long getKakaoId(String authorizationCode) {
