@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-// 구성원 관리: 목록 조회, 탈퇴, 강퇴, 역할 변경, 슈퍼관리자 위임
+// 구성원 관리: 목록 조회, 냉장고 나가기, 강퇴, 역할 변경, 슈퍼관리자 위임
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -34,7 +34,7 @@ public class FridgeMemberService {
                 .toList();
     }
 
-    // 냉장고 탈퇴 (마지막 구성원이면 냉장고 삭제, 다른 구성원이 있으면 슈퍼관리자는 위임 후 탈퇴)
+    // 냉장고 나가기 (마지막 구성원이면 냉장고 삭제, 다른 구성원이 있으면 슈퍼관리자는 위임 후 나가기)
     @Transactional
     public void leave(Long fridgeId, Long loginUserId) {
         fridgeMemberValidator.lockFridge(fridgeId);
