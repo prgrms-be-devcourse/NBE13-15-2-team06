@@ -17,8 +17,8 @@ public class NotificationScheduler {
     private final NotificationService notificationService;
 
     //임박 알림 날짜 기준 받아오기
-    @Value("${notification.scheduler.expiring-soon-days}")
-    private int soonDays;
+    @Value("${notification.scheduler.default-expiring-soon-days}")
+    private int defaultSoonDays;
 
     //시간대 변수
     private static final ZoneId timeZone = ZoneId.of("Asia/Seoul");
@@ -27,8 +27,7 @@ public class NotificationScheduler {
     @Scheduled(cron="${notification.scheduler.cron}")
     public void checkAndSendNotification(){
         LocalDate today = LocalDate.now(timeZone);
-        LocalDate soonDate = today.plusDays(soonDays);
-        LocalTime time = LocalTime.now(timeZone).truncatedTo(ChronoUnit.HOURS);
-        notificationService.sendNotifications(today, soonDate, time);
+        LocalTime time = LocalTime.now(timeZone).truncatedTo(ChronoUnit.MINUTES);
+        notificationService.sendNotifications(today, defaultSoonDays, time);
     }
 }

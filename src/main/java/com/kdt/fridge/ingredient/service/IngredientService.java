@@ -18,7 +18,10 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
+
+import com.kdt.fridge.notification.service.NotificationCleaner;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -33,17 +36,20 @@ public class IngredientService {
     private final IngredientConsumptionRequestRepository consumptionRequestRepository;
     private final IngredientHistoryRepository ingredientHistoryRepository;
     private final FridgeMemberRepository fridgeMemberRepository;
+    private final NotificationCleaner notificationCleaner;
 
     public IngredientService(
             IngredientRepository ingredientRepository,
             IngredientConsumptionRequestRepository consumptionRequestRepository,
             IngredientHistoryRepository ingredientHistoryRepository,
-            FridgeMemberRepository fridgeMemberRepository
+            FridgeMemberRepository fridgeMemberRepository,
+            NotificationCleaner notificationCleaner
     ) {
         this.ingredientRepository = ingredientRepository;
         this.consumptionRequestRepository = consumptionRequestRepository;
         this.ingredientHistoryRepository = ingredientHistoryRepository;
         this.fridgeMemberRepository = fridgeMemberRepository;
+        this.notificationCleaner = notificationCleaner;
     }
 
     // 식재료 등록 API — 그룹 구성원을 확인한 뒤 새 식재료를 보관 상태로 저장합니다.
@@ -181,10 +187,14 @@ public class IngredientService {
         if(request.purchasedAt() != null || request.expiresAt() != null){
             validateExpirationDate(purchasedAt,expiresAt);
         }
-
+        LocalDate oldDate = ingredient.getExpiresAt();
         ingredient.updateBasicInfo(
                 name, unit, storageType, purchasedAt, expiresAt, notifyDaysBefore);
         ingredientRepository.flush();
+        //유통기한 변경이 있었을시 이전 알림 삭제
+        if (!Objects.equals(oldDate, ingredient.getExpiresAt())) {
+            notificationCleaner.clearIngredientNotifications(ingredient.getId());
+        }
         return IngredientResponse.from(ingredient);
     }
 
@@ -241,6 +251,10 @@ public class IngredientService {
 
 
         ingredientRepository.flush();
+        //다 소비한 경우 알림 삭제
+        if (remainingQuantity == 0){
+            notificationCleaner.clearIngredientNotifications(ingredientId);
+        }
         IngredientResponse response = IngredientResponse.from(ingredient);
         if (idempotencyKey != null) {
             consumptionRequestRepository.save(
@@ -299,6 +313,8 @@ public class IngredientService {
         ingredientHistoryRepository.insertQuantityHistory(
                 ingredientId, userId, action, -currentQuantity, now);
         ingredientRepository.flush();
+        //식재료 상태 변경시 알림 삭제
+        notificationCleaner.clearIngredientNotifications(ingredientId);
         return IngredientResponse.from(ingredient);
     }
 

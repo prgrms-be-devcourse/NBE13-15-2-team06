@@ -36,3 +36,19 @@ Authorization: Bearer {{token}}
 ### 4. 2페이지 조회 (size=2) → 원래 알림3, 알림2여야 하지만 알림4, 알림3이 나옴 (알림4 중복)
 GET {{baseUrl}}/api/v1/notifications?page=1&size=2
 Authorization: Bearer {{token}}
+
+
+###커서로 전환 이후
+### 3. 첫 페이지 조회 (size=2) → 알림5, 알림4 예상, nextCursor 자동 저장
+GET {{baseUrl}}/api/v1/notifications?size=2
+Authorization: Bearer {{token}}
+
+> {%
+    client.global.set("cursor", response.body.data.nextCursor);
+%}
+
+### [SQL-2] DB 콘솔에서 실행: 새 알림 1개 추가
+
+### 4. 다음 페이지 조회 (cursor 사용) → 알림3, 알림2 예상 (중복 없음)
+GET {{baseUrl}}/api/v1/notifications?cursor={{cursor}}&size=2
+Authorization: Bearer {{token}}
