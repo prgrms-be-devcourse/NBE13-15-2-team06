@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 import com.kdt.fridge.notification.service.NotificationCleaner;
@@ -186,10 +187,14 @@ public class IngredientService {
         if(request.purchasedAt() != null || request.expiresAt() != null){
             validateExpirationDate(purchasedAt,expiresAt);
         }
-
+        LocalDate oldDate = ingredient.getExpiresAt();
         ingredient.updateBasicInfo(
                 name, unit, storageType, purchasedAt, expiresAt, notifyDaysBefore);
         ingredientRepository.flush();
+        //유통기한 변경이 있었을시 이전 알림 삭제
+        if (!Objects.equals(oldDate, ingredient.getExpiresAt())) {
+            notificationCleaner.clearIngredientNotifications(ingredient.getId());
+        }
         return IngredientResponse.from(ingredient);
     }
 

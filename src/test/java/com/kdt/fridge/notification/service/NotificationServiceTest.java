@@ -339,11 +339,12 @@ class NotificationServiceTest {
     }
 
     @Test
-    @DisplayName("설정 삭제")
+    @DisplayName("설정 삭제 - 그 냉장고의 내 알림도 함께 삭제")
     void deleteSetting() {
         notificationService.deleteSetting(USER_ID, GROUP_ID);
 
         verify(notificationSettingRepository).deleteByUserIdAndGroupId(USER_ID, GROUP_ID);
+        verify(notificationRepository).deleteByUserIdAndGroupId(USER_ID, GROUP_ID);
     }
 
     //상태 변화시 알림삭제 테스트
