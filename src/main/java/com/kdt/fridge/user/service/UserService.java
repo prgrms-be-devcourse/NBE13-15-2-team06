@@ -68,7 +68,7 @@ public class UserService {
         user.changePassword(passwordEncoder.encode(request.newPassword()));
 
         // 비밀번호가 유출돼 바꾼 경우를 대비해 모든 기기의 로그인을 끊는다.
-        // 이미 발급된 Access Token은 남은 시간(최대 30분)이 지나면 재발급이 안 돼 로그아웃된다.
+        // 세션이 지워지면 인증 필터가 그 세션의 Access Token을 바로 거절하므로 만료 시간을 기다리지 않는다.
         tokenStore.removeAllSessions(userId);
     }
 }

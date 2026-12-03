@@ -116,7 +116,11 @@ public enum ErrorCode {
 
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "로그인이 만료되었습니다. 다시 로그인해 주세요."),
     REFRESH_TOKEN_REUSED(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_REUSED", "이미 사용된 토큰입니다. 보안을 위해 다시 로그인해 주세요."),
-    AUTH_STORE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AUTH_STORE_UNAVAILABLE", "인증 서버에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+    AUTH_STORE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AUTH_STORE_UNAVAILABLE", "인증 서버에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    INVALID_OAUTH_STATE(HttpStatus.BAD_REQUEST, "INVALID_OAUTH_STATE", "로그인 요청이 만료됐거나 올바르지 않습니다. 처음부터 다시 로그인해 주세요."),
+    CSRF_HEADER_MISSING(HttpStatus.FORBIDDEN, "CSRF_HEADER_MISSING", "허용되지 않은 요청입니다."),
+    TOO_MANY_LOGIN_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_LOGIN_ATTEMPTS", "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."),
+    TOO_MANY_SIGNUP_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_SIGNUP_ATTEMPTS", "가입 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.");
 
 
     private final HttpStatus status;

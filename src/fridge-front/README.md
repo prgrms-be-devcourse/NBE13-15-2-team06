@@ -7,7 +7,7 @@ React + Vite. 백엔드(`localhost:8080`)의 API 전체를 화면으로 연결�
 1. 스프링 서버와 MySQL(Docker)을 먼저 켭니다.
 2. 이 폴더에서:
    ```bash
-   cp .env.example .env     # 카카오를 쓸 거면 REST API 키 입력
+   cp .env.example .env     # 지금은 넣을 값 없음(카카오 키는 백엔드 .env에만)
    npm install
    npm run dev
    ```
@@ -30,7 +30,12 @@ src/
 
 - **CORS 설정 없이 동작합니다.** `vite.config.js`의 proxy가 `/api` 요청을 8080으로 넘겨서,
   브라우저 입장에선 같은 주소로 요청하는 셈입니다. 배포할 땐 백엔드 CORS 설정이 필요합니다.
-- **카카오 리다이렉트 주소**는 카카오 디벨로퍼스, 백엔드 `.env`, 프론트 `.env` 세 곳이 같아야 합니다.
+- **카카오 로그인 주소는 백엔드가 만듭니다**(`GET /auth/kakao/authorize-url`). 리다이렉트 주소는 카카오 디벨로퍼스와 백엔드 `.env` 두 곳만 맞추면 됩니다.
+  서버가 한 번만 쓸 수 있는 `state`를 HttpOnly 쿠키와 주소에 함께 넣고, 콜백에서 두 값이 같은지 확인합니다.
 - **카카오 콜백은 한 번만 요청합니다.** 개발 모드(StrictMode)에서 effect가 두 번 실행돼
   같은 인가 코드를 두 번 보내면 실패하기 때문입니다 (`KakaoCallbackPage.jsx`).
-- 토큰은 `localStorage`에 저장합니다. 401을 받으면 토큰을 지우고 로그인 화면으로 보냅니다.
+- **Access Token은 메모리에만**, Refresh Token은 서버가 준 **HttpOnly 쿠키**에만 있습니다(localStorage 사용 안 함).
+  새로고침하면 앱이 쿠키로 재발급해서 로그인 상태를 되살립니다.
+- 여러 탭이 동시에 재발급하지 않도록 Web Locks(`navigator.locks`)로 한 번에 하나씩 보냅니다.
+  탭끼리는 BroadcastChannel로 새 토큰과 로그아웃을 알려서, 한 탭에서 로그아웃하면 다른 탭도 로그인 화면으로 갑니다.
+- 재발급 요청에는 CSRF 방어용 `X-Requested-With: XMLHttpRequest` 헤더를 붙입니다(`client.js`).

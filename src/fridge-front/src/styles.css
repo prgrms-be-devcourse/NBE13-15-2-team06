@@ -563,3 +563,6 @@ input[type='checkbox'] { width: 18px; height: 18px; padding: 0; accent-color: va
   gap: 18px;
 }
 .auth__title { font-size: 30px; font-weight: 700; line-height: 1.25}
+
+/* 새로고침 직후 쿠키로 로그인을 되살리는 동안 */
+.restoring { margin: 96px auto; text-align: center; color: var(--steel); font-size: 15px; }
