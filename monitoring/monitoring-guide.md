@@ -4,7 +4,7 @@
 처음 한 번 설정하는 데 10분쯤 걸립니다.
 
 ```
-스프링 서버 (8080)  →  Prometheus (9090)  →  Grafana (3000)
+스프링 서버 (8080)  →  Prometheus (9090)  →  Grafana (3001)
   수치를 노출           15초마다 수집·저장      그래프로 표시
 ```
 
@@ -75,7 +75,7 @@ docker compose -f docker-compose.monitoring.yaml start    # 다시 켜기
 
 | 증상 | 원인 | 해결 |
 | --- | --- | --- |
-| Grafana가 안 뜨거나 프런트가 안 뜸 | 프런트 개발 서버도 3000번 포트를 씀 | `docker-compose.monitoring.yaml`의 Grafana 포트를 `"3001:3000"`으로 바꾸고 http://localhost:3001 로 접속 |
+| `An error occurred within the plugin` | 데이터 소스의 URL이 비어 있음 (추가 버튼을 누르면 빈 것이 먼저 만들어짐) | Data sources에서 URL이 `http://prometheus:9090`인지 확인하고, 중복으로 생긴 것은 삭제 |
 | 스프링 서버가 `Port 8080 was already in use`로 죽음 | 서버가 이미 떠 있음 | 실행 중인 서버를 먼저 중지 |
 | 패널에 빨간 경고, `Datasource ${DS_PROMETHEUS} was not found` | 4번의 3단계에서 데이터 소스를 고르지 않음 | 대시보드를 지우고 4번을 다시 진행 |
 | **Application** 드롭다운이 비어 있음 | `monitoring/prometheus.yml`의 `application: fridge` 라벨이 없거나 오타 | 파일을 확인하고 `docker compose -f docker-compose.monitoring.yaml restart prometheus` 후 F5 |
@@ -103,4 +103,11 @@ jvm_memory_used_bytes{application="fridge"}
 ## 주의
 
 `/actuator/prometheus`는 서버 내부 정보를 보여주므로 인터넷에 공개하면 안 됩니다.
-지금 설정은 로컬 개발용입니다. 배포할 때는 내부망에서만 접근되게 하거나 관리 포트를 분리해야 합니다.
+지금 설정은 로컬 개발용입니다. 배포할 때는 아래 환경 변수로 막습니다.
+
+| 환경 변수 | 기본값 | 배포 시 |
+| --- | --- | --- |
+| `MANAGEMENT_PORT` | `8080` (API와 같은 포트) | 다른 포트(예: `9091`)로 지정하고 그 포트는 방화벽으로 외부 접근 차단 |
+| `SWAGGER_ENABLED` | `true` | `false`로 지정해 Swagger 화면과 API 문서를 끔 |
+
+Prometheus(9090)와 Grafana(3001)는 `127.0.0.1`에만 열려 있어 내 PC에서만 접속됩니다.
