@@ -13,8 +13,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,9 +41,9 @@ public class NotificationService implements NotificationSettingManager, Notifica
     @Transactional(readOnly = true)
     public NotificationCursorResponse getAllNotifications(Long userId, Long cursor, int size) {
         int limit = Math.min(size, maxPageSize);
-        Long cursorId = (cursor == null ? Long.MAX_VALUE : cursor);
+        Long cursorId = (cursor == null ? 0L : cursor);
         List<Notification>fetched = notificationRepository
-                .findByUserIdAndIdLessThanOrderByIdDesc(userId, cursorId, Limit.of(limit+1));
+                .findByUserIdAndIdGreaterThanOrderByIdAsc(userId, cursorId, Limit.of(limit+1));
         return getNotificationCursorResponse(fetched, limit);
     }
 
@@ -62,9 +60,9 @@ public class NotificationService implements NotificationSettingManager, Notifica
     public NotificationCursorResponse getGroupNotifications(Long userId, Long groupId, Long cursor, int size) {
         validateGroupMember(userId, groupId);
         int limit = Math.min(size, maxPageSize);
-        Long cursorId = (cursor == null ? Long.MAX_VALUE : cursor);
+        Long cursorId = (cursor == null ? 0L : cursor);
         List<Notification>fetched = notificationRepository
-                .findByUserIdAndGroupIdAndIdLessThanOrderByIdDesc(userId, groupId, cursorId, Limit.of(limit + 1));
+                .findByUserIdAndGroupIdAndIdGreaterThanOrderByIdAsc(userId, groupId, cursorId, Limit.of(limit + 1));
         return getNotificationCursorResponse(fetched, limit);
     }
 

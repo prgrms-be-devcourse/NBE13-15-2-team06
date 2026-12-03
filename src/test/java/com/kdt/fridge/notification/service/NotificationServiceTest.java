@@ -54,39 +54,39 @@ class NotificationServiceTest {
     static final LocalTime HOUR = LocalTime.of(9, 0);
 
     // Mock 테스트에서는 @Value가 주입되지 않아 직접 넣어줌
-    // timeUnitMinutes는 "정시만 허용" 검증 테스트를 위해 60으로 둠
+    // timeUnitMinutes는 "허용 단위가 아니면 예외" 검증을 위해 60으로 둠
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(notificationService, "timeUnitMinutes", 60);
         ReflectionTestUtils.setField(notificationService, "maxPageSize", 50);
     }
 
-    // ===== 알림 목록 조회 (전체, 커서) =====
+    // ===== 알림 목록 조회 (전체, 커서 · 오래된 순) =====
 
     @Test
     @DisplayName("전체 알림 조회 - 첫 페이지, 다음 페이지 있음")
     void getAllNotifications_firstPage_hasNext() {
-        // size 2 요청 → 3개(2+1) 조회되면 다음 페이지 있음
-        given(notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, Long.MAX_VALUE, Limit.of(3)))
-                .willReturn(List.of(notification(USER_ID, 5L), notification(USER_ID, 4L), notification(USER_ID, 3L)));
+        // 커서 없음 → 0보다 큰 id부터, size 2 요청 → 3개(2+1) 조회되면 다음 페이지 있음
+        given(notificationRepository.findByUserIdAndIdGreaterThanOrderByIdAsc(USER_ID, 0L, Limit.of(3)))
+                .willReturn(List.of(notification(USER_ID, 1L), notification(USER_ID, 2L), notification(USER_ID, 3L)));
 
         NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, null, 2);
 
         assertThat(result.content()).hasSize(2);
-        assertThat(result.content()).extracting(NotificationResponse::notificationId).containsExactly(5L, 4L);
+        assertThat(result.content()).extracting(NotificationResponse::notificationId).containsExactly(1L, 2L);
         assertThat(result.hasNext()).isTrue();
-        assertThat(result.nextCursor()).isEqualTo(4L);
+        assertThat(result.nextCursor()).isEqualTo(2L);
     }
 
     @Test
     @DisplayName("전체 알림 조회 - 마지막 페이지, 다음 페이지 없음")
     void getAllNotifications_lastPage() {
-        given(notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, 4L, Limit.of(3)))
-                .willReturn(List.of(notification(USER_ID, 3L), notification(USER_ID, 2L)));
+        given(notificationRepository.findByUserIdAndIdGreaterThanOrderByIdAsc(USER_ID, 2L, Limit.of(3)))
+                .willReturn(List.of(notification(USER_ID, 3L), notification(USER_ID, 4L)));
 
-        NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, 4L, 2);
+        NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, 2L, 2);
 
-        assertThat(result.content()).hasSize(2);
+        assertThat(result.content()).extracting(NotificationResponse::notificationId).containsExactly(3L, 4L);
         assertThat(result.hasNext()).isFalse();
         assertThat(result.nextCursor()).isNull();
     }
@@ -94,7 +94,7 @@ class NotificationServiceTest {
     @Test
     @DisplayName("전체 알림 조회 - 알림 없으면 빈 목록")
     void getAllNotifications_empty() {
-        given(notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, Long.MAX_VALUE, Limit.of(21)))
+        given(notificationRepository.findByUserIdAndIdGreaterThanOrderByIdAsc(USER_ID, 0L, Limit.of(21)))
                 .willReturn(List.of());
 
         NotificationCursorResponse result = notificationService.getAllNotifications(USER_ID, null, 20);
@@ -107,28 +107,41 @@ class NotificationServiceTest {
     @Test
     @DisplayName("전체 알림 조회 - 요청 크기가 상한보다 크면 상한으로 제한")
     void getAllNotifications_maxPageSize() {
-        given(notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, Long.MAX_VALUE, Limit.of(51)))
+        given(notificationRepository.findByUserIdAndIdGreaterThanOrderByIdAsc(USER_ID, 0L, Limit.of(51)))
                 .willReturn(List.of());
 
         notificationService.getAllNotifications(USER_ID, null, 1000);
 
-        verify(notificationRepository).findByUserIdAndIdLessThanOrderByIdDesc(USER_ID, Long.MAX_VALUE, Limit.of(51));
+        verify(notificationRepository).findByUserIdAndIdGreaterThanOrderByIdAsc(USER_ID, 0L, Limit.of(51));
     }
 
-    // ===== 알림 목록 조회 (그룹별, 커서) =====
+    // ===== 알림 목록 조회 (그룹별, 커서 · 오래된 순) =====
 
     @Test
     @DisplayName("그룹 알림 조회 - 정상")
     void getGroupNotifications() {
         given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
-        given(notificationRepository.findByUserIdAndGroupIdAndIdLessThanOrderByIdDesc(
-                USER_ID, GROUP_ID, Long.MAX_VALUE, Limit.of(21)))
+        given(notificationRepository.findByUserIdAndGroupIdAndIdGreaterThanOrderByIdAsc(
+                USER_ID, GROUP_ID, 0L, Limit.of(21)))
                 .willReturn(List.of(notification(USER_ID, 1L)));
 
         NotificationCursorResponse result = notificationService.getGroupNotifications(USER_ID, GROUP_ID, null, 20);
 
         assertThat(result.content()).hasSize(1);
         assertThat(result.hasNext()).isFalse();
+    }
+
+    @Test
+    @DisplayName("그룹 알림 조회 - 커서 이후부터 조회")
+    void getGroupNotifications_withCursor() {
+        given(fridgeMemberRepository.existsByFridgeIdAndUserId(GROUP_ID, USER_ID)).willReturn(true);
+        given(notificationRepository.findByUserIdAndGroupIdAndIdGreaterThanOrderByIdAsc(
+                USER_ID, GROUP_ID, 5L, Limit.of(21)))
+                .willReturn(List.of(notification(USER_ID, 6L)));
+
+        NotificationCursorResponse result = notificationService.getGroupNotifications(USER_ID, GROUP_ID, 5L, 20);
+
+        assertThat(result.content()).extracting(NotificationResponse::notificationId).containsExactly(6L);
     }
 
     @Test
@@ -139,7 +152,7 @@ class NotificationServiceTest {
         assertBusiness(() -> notificationService.getGroupNotifications(USER_ID, GROUP_ID, null, 20),
                 ErrorCode.NOT_FRIDGE_MEMBER);
         verify(notificationRepository, never())
-                .findByUserIdAndGroupIdAndIdLessThanOrderByIdDesc(anyLong(), anyLong(), anyLong(), any());
+                .findByUserIdAndGroupIdAndIdGreaterThanOrderByIdAsc(anyLong(), anyLong(), anyLong(), any());
     }
 
     // ===== 알림 읽음 처리 =====
@@ -331,6 +344,15 @@ class NotificationServiceTest {
         notificationService.deleteSetting(USER_ID, GROUP_ID);
 
         verify(notificationSettingRepository).deleteByUserIdAndGroupId(USER_ID, GROUP_ID);
+    }
+
+    //상태 변화시 알림삭제 테스트
+    @Test
+    @DisplayName("재료 알림 삭제 - 재료 id로 한 번에 삭제")
+    void clearIngredientNotifications() {
+        notificationService.clearIngredientNotifications(INGREDIENT_ID);
+
+        verify(notificationRepository).deleteByIngredientId(INGREDIENT_ID);
     }
 
     // ===== 알림 생성 =====
@@ -535,14 +557,5 @@ class NotificationServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(errorCode);
-    }
-
-    //상태 변화시 알림삭제 테스트
-    @Test
-    @DisplayName("재료 알림 삭제 - 재료 id로 한 번에 삭제")
-    void clearIngredientNotifications() {
-        notificationService.clearIngredientNotifications(INGREDIENT_ID);
-
-        verify(notificationRepository).deleteByIngredientId(INGREDIENT_ID);
     }
 }
