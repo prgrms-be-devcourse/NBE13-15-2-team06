@@ -38,42 +38,72 @@ export default function MyPage() {
   );
 }
 
+// 서버가 알림 시각을 분 단위로 받는다(notification.scheduler.time-unit-minutes = 1, 스케줄러는 매분 실행).
+// 브라우저 시간 입력(step 60초)으로 시:분을 고르고 "HH:mm"으로 보낸다. 초는 서버가 받지 않으므로 보내지 않는다.
+const DEFAULT_TIME = '09:00';
+
 function NotificationTimeSection() {
   const [time, setTime] = useState('');
+  const [savedTime, setSavedTime] = useState('');
   const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     userApi
         .getNotificationTime()
-        .then((data) => setTime(data?.notifyTime?.slice(0, 5) ?? ''))
+        .then((data) => {
+          // 서버는 "09:30:00"처럼 초까지 주므로 시:분만 쓴다.
+          const value = data?.notifyTime?.slice(0, 5) ?? DEFAULT_TIME;
+          setTime(value);
+          setSavedTime(value);
+        })
         .catch(setError);
   }, []);
 
+  const handleChange = (event) => {
+    setTime(event.target.value);
+    setSaved(false);
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!time) return;
     setError(null);
     setSaved(false);
+    setSaving(true);
     try {
-      await userApi.updateNotificationTime(time);
+      const result = await userApi.updateNotificationTime(time);
+      const value = result?.notifyTime?.slice(0, 5) ?? time;
+      setTime(value);
+      setSavedTime(value);
       setSaved(true);
     } catch (e) {
       setError(e);
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
       <section className="section">
         <h2 className="section__title">알림 받을 시간</h2>
-        <p className="muted">소비기한이 다가온 식재료를 매일 이 시간에 알려 드려요.</p>
+        <p className="muted">소비기한이 다가온 식재료를 매일 이 시간에 알려 드려요. 모든 냉장고에 똑같이 적용돼요.</p>
         <form className="inline-form" onSubmit={handleSubmit}>
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} required aria-label="알림 시간" />
-          <button type="submit" className="button button--quiet">
-            시간 저장
+          <input
+              type="time"
+              step="60"
+              value={time}
+              onChange={handleChange}
+              required
+              aria-label="알림 시간"
+          />
+          <button type="submit" className="button button--quiet" disabled={saving || !time || time === savedTime}>
+            {saving ? '저장 중…' : '시간 저장'}
           </button>
         </form>
         <ErrorNote error={error} />
-        {saved && <Notice>알림 시간을 저장했습니다.</Notice>}
+        {saved && <Notice>매일 {savedTime}에 알려 드릴게요.</Notice>}
       </section>
   );
 }

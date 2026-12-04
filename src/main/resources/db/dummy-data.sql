@@ -15,9 +15,9 @@ INSERT INTO users (id, email, password, nickname) VALUES
 INSERT INTO fridge_groups (id, name, invite_code) VALUES
     (1, '가', 'GAINVITE');
 
--- 구성원: A 관리자, B 멤버 (C는 그룹 없음)
+-- 구성원: A 슈퍼관리자(냉장고를 만든 사람), B 멤버 (C는 그룹 없음)
 INSERT INTO group_members (id, group_id, user_id, role) VALUES
-                                                            (1, 1, 1, 'ADMIN'),
+                                                            (1, 1, 1, 'SUPER_ADMIN'),
                                                             (2, 1, 2, 'MEMBER');
 
 -- 알림 설정: A, B 기본값 (enabled TRUE, receive_others TRUE)
@@ -38,5 +38,5 @@ VALUES
     (3, 1, 2, '요거트',  4, '개', FALSE, CURDATE() - INTERVAL 2 DAY, CURDATE() + INTERVAL 5 DAY, 'STORED',   NOW(), NOW()),
     -- B 소유, 오늘 만료, 소비됨 → 알림 없음
     (4, 1, 2, '샐러드',  0, '개', FALSE, CURDATE() - INTERVAL 3 DAY, CURDATE(),                   'CONSUMED', NOW(), NOW()),
-    -- B 소유, 3일 후 만료 → B와 관리자 A에게 EXPIRING_SOON
+    -- B 소유, 3일 후 만료 → B와 슈퍼관리자 A에게 EXPIRING_SOON
     (5, 1, 2, '오렌지',  3, '개', FALSE, CURDATE() - INTERVAL 1 DAY, CURDATE() + INTERVAL 3 DAY, 'STORED',   NOW(), NOW());

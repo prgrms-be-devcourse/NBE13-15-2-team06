@@ -6,12 +6,11 @@ import com.kdt.fridge.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -21,19 +20,24 @@ public class NotificationController {
     private final NotificationService notificationService;
 
     //알림 목록 전체 조회
-    @Operation(summary = "알림 목록 조회", description = "내가 받은 모든 알림을 최신순으로 조회")
+    @Operation(summary = "알림 목록 조회", description = "사용자가 받은 모든 처리되지 않은 재료의 알림을 오래된 순으로 조회. 첫 요청은 cursor 없이, 다음 요청은 응답의 nextCursor 전달")
     @GetMapping("/notifications")
     @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<List<NotificationResponse>> getNotifications(@AuthenticationPrincipal Long userId) {
-        return ApiResponse.of(HttpStatus.OK, "알림 목록 조회 성공",notificationService.getAllNotifications(userId));
+    public ApiResponse<NotificationCursorResponse> getNotifications(@AuthenticationPrincipal Long userId,
+                                                                    @RequestParam(required=false) Long cursor,
+                                                                    @RequestParam(defaultValue = "20") @Min(1) int size) {
+        return ApiResponse.of(HttpStatus.OK, "알림 목록 조회 성공",notificationService.getAllNotifications(userId, cursor, size));
     }
 
     //알림 목록 그룹 조회
-    @Operation(summary = "냉장고별 알림 목록 조회", description = "해당 냉장고에서 받은 내 알림을 최신순으로 조회. 구성원만 가능")
+    @Operation(summary = "냉장고별 알림 목록 조회", description = "사용자가 해당 냉장고에서 받은 처리되지 않은 재료의 알림을 오래된 순으로 조회. 첫 요청은 cursor 없이, 다음 요청은 응답의 nextCursor 전달. 구성원만 가능")
     @GetMapping("/fridges/{fridgeId}/notifications")
     @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<List<NotificationResponse>> getGroupNotifications(@AuthenticationPrincipal Long userId, @PathVariable Long fridgeId) {
-        return ApiResponse.of(HttpStatus.OK, "그룹별 알림 목록 조회 성공",notificationService.getGroupNotifications(userId, fridgeId));
+    public ApiResponse<NotificationCursorResponse> getGroupNotifications(@AuthenticationPrincipal Long userId,
+                                                                         @PathVariable Long fridgeId,
+                                                                         @RequestParam(required=false) Long cursor,
+                                                                         @RequestParam(defaultValue = "20") @Min(1) int size) {
+        return ApiResponse.of(HttpStatus.OK, "그룹별 알림 목록 조회 성공",notificationService.getGroupNotifications(userId, fridgeId, cursor, size));
     }
 
     //알림 읽음 처리

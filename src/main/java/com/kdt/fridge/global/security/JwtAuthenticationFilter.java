@@ -16,6 +16,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
+/**
+ * Access Token의 서명·만료를 확인한 뒤, 토큰의 세션(sid)이 Redis에 아직 살아 있는지 확인한다.
+ * 로그아웃하면 그 세션의 Access Token 전부가, 비밀번호를 바꾸면 그 계정의 모든 Access Token이
+ * 만료 시간을 기다리지 않고 바로 막힌다.
+ */
 @Slf4j
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -33,8 +38,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtProvider.parseAccessToken(token);
 
-                if (tokenStore.isBlacklisted(claims.getId())) {
-                    log.debug("로그아웃된 Access Token으로 요청: userId={}", claims.getSubject());
+                if (!tokenStore.isSessionActive(jwtProvider.getSessionId(claims))) {
+                    log.debug("끝난 세션의 Access Token으로 요청: userId={}", claims.getSubject());
                     SecurityContextHolder.clearContext();
                 } else {
                     // 다른 도메인 컨트롤러는 @AuthenticationPrincipal Long userId로 받으므로 principal은 그대로 회원 id
@@ -46,7 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 log.warn("JWT 검증 실패: {}", e.getMessage());
                 SecurityContextHolder.clearContext();
             } catch (DataAccessException e) {
-                // Redis가 꺼져 있으면 블랙리스트를 확인할 수 없으므로 인증하지 않는다(401).
+                // Redis가 꺼져 있으면 세션을 확인할 수 없으므로 인증하지 않는다(401).
                 log.error("Redis에 연결할 수 없어 인증을 처리하지 못했습니다: {}", e.getMessage());
                 SecurityContextHolder.clearContext();
             }

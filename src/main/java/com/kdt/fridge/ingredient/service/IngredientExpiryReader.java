@@ -16,8 +16,8 @@ public class IngredientExpiryReader implements ExpiringIngredientReader {
     private final IngredientRepository ingredientRepository;
 
     @Override
-    public List<ExpiringIngredient> findStoredByExpiresAtIn(List<LocalDate> dates) {
-        return ingredientRepository.findAllByStatusAndExpiresAtIn(Status.STORED.name(), dates).stream()
+    public List<ExpiringIngredient> findStoredExpiring(LocalDate today, int defaultDays) {
+        return ingredientRepository.findExpiringForNotification(Status.STORED.name(), today, defaultDays).stream()
                 .map(i -> new ExpiringIngredient(i.getId(), i.getGroupId(), i.getOwnerId(),
                         i.getName(), i.getExpiresAt()))
                 .toList();

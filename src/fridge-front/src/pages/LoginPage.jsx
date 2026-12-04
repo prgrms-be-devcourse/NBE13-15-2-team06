@@ -3,29 +3,42 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorNote, Field, Notice } from '../components/ui';
-
-const KAKAO_KEY = import.meta.env.VITE_KAKAO_REST_API_KEY;
-const KAKAO_REDIRECT = import.meta.env.VITE_KAKAO_REDIRECT_URI;
-
-export function kakaoAuthorizeUrl() {
-  const params = new URLSearchParams({
-    response_type: 'code',
-    client_id: KAKAO_KEY,
-    redirect_uri: KAKAO_REDIRECT,
-  });
-  return `https://kauth.kakao.com/oauth/authorize?${params}`;
-}
+import AuthFrame from '../components/AuthFrame';
 
 export default function LoginPage() {
-  const { token, signIn, expired } = useAuth();
+  const { token, status, signIn, expired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [kakaoStarting, setKakaoStarting] = useState(false);
 
   if (token) return <Navigate to="/fridges" replace />;
+  // 쿠키로 로그인을 되살리는 중에는 폼을 보여 주지 않는다.
+  // 그 사이에 로그인하면, 늦게 끝난 복구 요청과 새 로그인이 엇갈릴 수 있다.
+  if (status === 'restoring') {
+    return (
+        <AuthFrame title="로그인">
+          <p className="muted" role="status">로그인 정보를 확인하는 중…</p>
+        </AuthFrame>
+    );
+  }
+
+  // 서버에서 state가 붙은 카카오 로그인 주소를 받아 이동한다.
+  // state는 서버가 HttpOnly 쿠키로도 심어 두고, 돌아왔을 때 두 값이 같은지 확인한다.
+  const handleKakao = async () => {
+    setKakaoStarting(true);
+    setError(null);
+    try {
+      const { authorizeUrl } = await authApi.kakaoAuthorizeUrl();
+      window.location.assign(authorizeUrl);
+    } catch (e) {
+      setError(e);
+      setKakaoStarting(false);
+    }
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -43,43 +56,40 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="auth">
-      <h1 className="auth__title">냉장고를 부탁해</h1>
-      <p className="auth__lead">같이 쓰는 냉장고, 뭐가 언제까지인지 한눈에.</p>
+      <AuthFrame title="로그인" lead="같이 쓰는 냉장고, 뭐가 언제까지인지 한눈에 봐요.">
+        {expired && <Notice>로그인이 만료됐습니다. 다시 로그인해 주세요.</Notice>}
+        {location.state?.notice && <Notice>{location.state.notice}</Notice>}
 
-      {expired && <Notice>로그인이 만료됐습니다. 다시 로그인해 주세요.</Notice>}
-      {location.state?.notice && <Notice>{location.state.notice}</Notice>}
+        <form className="stack" onSubmit={handleSubmit}>
+          <Field label="이메일">
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          </Field>
+          <Field label="비밀번호">
+            <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+            />
+          </Field>
+          <ErrorNote error={error} />
+          <button type="submit" className="button" disabled={submitting}>
+            {submitting ? '로그인 중…' : '로그인'}
+          </button>
+        </form>
 
-      <form className="stack" onSubmit={handleSubmit}>
-        <Field label="이메일">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-        </Field>
-        <Field label="비밀번호">
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </Field>
-        <ErrorNote error={error} />
-        <button type="submit" className="button" disabled={submitting}>
-          {submitting ? '로그인 중…' : '로그인'}
+        <div className="divider">
+          <span>또는</span>
+        </div>
+
+        <button type="button" className="button button--kakao" onClick={handleKakao} disabled={kakaoStarting}>
+          {kakaoStarting ? '카카오로 이동 중…' : '카카오로 로그인'}
         </button>
-      </form>
 
-      {KAKAO_KEY ? (
-        <a className="button button--kakao" href={kakaoAuthorizeUrl()}>
-          카카오로 로그인
-        </a>
-      ) : (
-        <p className="field__hint">카카오 로그인을 쓰려면 .env에 VITE_KAKAO_REST_API_KEY를 넣으세요.</p>
-      )}
-
-      <p className="auth__switch">
-        처음이신가요? <Link to="/signup">회원가입</Link>
-      </p>
-    </div>
+        <p className="auth__switch">
+          처음이신가요? <Link to="/signup">회원가입</Link>
+        </p>
+      </AuthFrame>
   );
 }
