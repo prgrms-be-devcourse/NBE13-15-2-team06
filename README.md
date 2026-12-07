@@ -55,7 +55,7 @@
 | 인증 | JWT(JJWT 0.12.6), Kakao OAuth 2.0 |
 | 프론트엔드 | React 18, Vite 6.4.6, React Router 7.18.6 |
 | 빌드 및 API 문서 | Gradle Wrapper, springdoc-openapi, Swagger UI |
-| 모니터링 | Spring Boot Actuator, Micrometer, Prometheus, Grafana (선택) |
+| 모니터링 | Prometheus, Grafana (선택) |
 
 React 개발 서버는 `/api` 요청을 Spring Boot 서버로 전달합니다. Spring Boot는 사용자·냉장고·식재료·변경 이력·알림을 MySQL에 저장합니다. Redis에는 인증 세션과 카카오 로그인 과정에서 사용하는 일회용 `state` 정보 등을 저장합니다.
 
