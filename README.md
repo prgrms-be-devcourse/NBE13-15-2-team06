@@ -55,7 +55,7 @@
 | 인증 | JWT(JJWT 0.12.6), Kakao OAuth 2.0 |
 | 프론트엔드 | React 18, Vite 6.4.6, React Router 7.18.6 |
 | 빌드 및 API 문서 | Gradle Wrapper, springdoc-openapi, Swagger UI |
-| 모니터링 | Spring Boot Actuator, Micrometer, Prometheus, Grafana (선택) |
+| 모니터링 | Prometheus, Grafana |
 
 React 개발 서버는 `/api` 요청을 Spring Boot 서버로 전달합니다. Spring Boot는 사용자·냉장고·식재료·변경 이력·알림을 MySQL에 저장합니다. Redis에는 인증 세션과 카카오 로그인 과정에서 사용하는 일회용 `state` 정보 등을 저장합니다.
 
@@ -73,11 +73,18 @@ React 화면은 새 소비 요청마다 `Idempotency-Key`를 발급하고, 응�
 
 네트워크 끊김, 시간 초과, 서버 오류(5xx)로 처리 결과를 확인할 수 없으면 키와 요청 수량을 `sessionStorage`에 보관합니다. 사용자가 ‘다시 보내기’를 누르면 같은 키와 수량을 전송합니다. 서버에 이미 처리한 기록이 있으면 최초 응답을 반환하므로 수량 차감과 변경 이력 기록은 한 번만 반영됩니다.
 
+- **코드 위치** · [IngredientController.consume()](src/main/java/com/kdt/fridge/ingredient/controller/IngredientController.java) → [IngredientService.consume()](src/main/java/com/kdt/fridge/ingredient/service/IngredientService.java)
+- **검증 방법** · [IngredientServiceTest](src/test/java/com/kdt/fridge/ingredient/service/IngredientServiceTest.java)의 `같은_키를_재시도하면_소비_완료_상태에서도_첫_응답을_재사용한다` 테스트에서 첫 응답 재사용과 이력 1회 기록을 확인합니다. API에서 같은 `Idempotency-Key`로 수량만 바꾸면 `409 Conflict`가 반환되고 재고와 이력이 그대로여야 합니다.
+
 ### 소비 완료 식재료 자동 삭제
 
 서버는 1분 간격으로 소비 완료(`CONSUMED`) 식재료를 확인합니다. 마지막 소비 이력으로부터 3일이 지난 식재료를 실행당 최대 500건씩 삭제합니다. 소비 이력이 없는 기존 데이터는 `updated_at`을 기준으로 판단하며, 두 시각이 모두 없으면 삭제 대상에서 제외합니다.
 
 식재료가 삭제되면 연결된 변경 이력, 알림, 소비 중복 요청 기록도 함께 삭제됩니다. 서버 시작 후 첫 실행부터 기존 데이터에도 같은 기준이 적용됩니다.
+
+- **코드 위치** · [ConsumedIngredientCleanupScheduler.deleteExpiredConsumedIngredients()](src/main/java/com/kdt/fridge/ingredient/scheduler/ConsumedIngredientCleanupScheduler.java) → [IngredientRepository.deleteConsumedThrough()](src/main/java/com/kdt/fridge/ingredient/repository/IngredientRepository.java)
+- **시간 기준** · 삭제 시각은 서버 JVM의 기본 시간대를 따릅니다. 아래 절차를 KST로 재현하려면 백엔드 JVM을 `-Duser.timezone=Asia/Seoul`로 실행합니다.
+- **3일 경계 검증** · 로컬 DB에서 전량 소비한 테스트 식재료 두 건을 준비합니다. 각 식재료의 마지막 `CONSUME` 이력(`ingredient_histories.created_at`)을 KST 현재 시각 기준으로 하나는 **3일 2분 전**, 다른 하나는 **3일보다 2분 덜 지난 시각**으로 바꿉니다. 약 1분 뒤 다음 스케줄러 실행을 확인하면 첫 번째 식재료와 연결된 기록은 삭제되고 두 번째 식재료는 남아 있어야 합니다. 두 번째도 3일에 도달하면 다음 실행에서 삭제됩니다.
 
 ### 인증 토큰 재발급 및 로그아웃
 
@@ -87,19 +94,35 @@ React 화면은 새 소비 요청마다 `Idempotency-Key`를 발급하고, 응�
 
 카카오 로그인은 백엔드에서 인가 주소와 일회용 `state`를 발급받아 시작합니다. 콜백에서 `state`를 검증한 뒤 카카오 인가 코드를 교환합니다.
 
+- **코드 위치** · [AuthController](src/main/java/com/kdt/fridge/user/controller/AuthController.java)와 [AuthService](src/main/java/com/kdt/fridge/user/service/AuthService.java)의 `reissue()`, `logout()`
+- **검증 방법** · 로그인에서 받은 리프레시 쿠키와 `X-Requested-With: XMLHttpRequest` 헤더로 재발급을 요청합니다. 응답은 `200 OK`이며 새 토큰으로 보호된 API에 접근할 수 있어야 합니다. 해당 토큰으로 로그아웃하면 `204 No Content`가 반환되고, 같은 토큰으로 보호된 API를 다시 호출하면 `401 Unauthorized`가 반환되어야 합니다.
+
 ### 유통기한 알림 생성과 중복 방지
 
-스케줄러는 매분 실행됩니다. 보관 중인 식재료를 대상으로 사용자가 설정한 수신 시각에 임박 알림과 유통기한 당일 알림을 생성합니다. 임박 알림에는 식재료별 `notifyDaysBefore`를 적용하며, 값이 없으면 기본값인 3일을 사용합니다.
+알림 스케줄러는 매분 실행되며, 날짜와 분 단위 수신 시각을 **한국 표준시(KST, `Asia/Seoul`)**로 비교합니다. 보관 중인 식재료에 대해 유통기한 `notifyDaysBefore`일 전(D−N)에 임박 알림(`EXPIRING_SOON`), 유통기한 당일(D−0)에 당일 알림(`EXPIRED`)을 생성합니다. `notifyDaysBefore`를 생략하면 기본값 3일을 적용합니다. 0으로 설정하면 당일 알림만 생성됩니다.
 
 사용자·식재료·알림 유형·유통기한 조합으로 기존 알림을 확인하며, MySQL의 유니크 제약도 같은 조합으로 중복 저장을 막습니다. 식재료가 소비 완료되거나 폐기되면 기존 알림을 삭제합니다. 유통기한이 바뀌면 기존 알림을 삭제하고 이후 스케줄러가 새 기준을 적용합니다. 구성원이 냉장고에서 나가거나 내보내지면 해당 사용자의 냉장고별 설정과 알림도 삭제합니다.
+
+- **코드 위치** · [NotificationScheduler](src/main/java/com/kdt/fridge/notification/scheduler/NotificationScheduler.java) → [NotificationService.sendNotifications()](src/main/java/com/kdt/fridge/notification/service/NotificationService.java)
+- **단위 테스트** · [NotificationServiceTest](src/test/java/com/kdt/fridge/notification/service/NotificationServiceTest.java)의 `send_ownerExpired`, `send_customDaysSoon`에서 당일·임박 알림 유형을, `send_passesDefaultDays`에서 기본 일수 전달을, `send_alreadySent`에서 중복 저장 방지를 확인합니다.
+- **수신 시각과 날짜 경계 검증**
+  1. 테스트 계정의 냉장고 알림을 켭니다. 본인 소유의 `STORED` 식재료 네 건을 등록하고 유통기한을 KST 기준 **오늘**, **3일 뒤**, **4일 뒤**, **5일 뒤**로 지정합니다. 식재료 등록 API에서 5일 뒤 식재료에만 `notifyDaysBefore=5`를 보내고 나머지 세 건은 해당 필드를 생략합니다.
+  2. `PATCH /api/v1/users/me/notification-time`으로 수신 시각을 현재 KST보다 몇 분 뒤로 설정합니다. 예를 들어 목표 시각이 오후 2시 5분이면 요청 본문에 `{"notifyTime":"14:05"}`를 보냅니다.
+  3. 설정 시각 직전과 해당 분의 스케줄러 실행 직후에 `GET /api/v1/notifications` 또는 로컬 DB의 `notifications` 테이블을 조회합니다. 직전에는 네 식재료의 새 알림이 없어야 합니다. 실행 직후에는 오늘 만료 재료에 `EXPIRED` 1건, 3일 뒤와 5일 뒤 만료 재료에 `EXPIRING_SOON` 각 1건이 있어야 합니다. 4일 뒤 만료 재료의 알림은 이 시각에 생성되지 않으며, 다음 날 같은 수신 시각에 기본 D−3 조건을 충족합니다.
 
 ### 알림 목록의 커서 기반 조회
 
 전체·냉장고별 알림 API는 알림 ID 오름차순으로 결과를 반환합니다. 화면에서 ‘알림 더 보기’를 누르면 직전 응답의 `nextCursor`를 보내고, 서버는 그 값보다 큰 ID의 알림을 조회합니다.
 
+- **코드 위치** · [NotificationService](src/main/java/com/kdt/fridge/notification/service/NotificationService.java)의 `getAllNotifications()`, `getGroupNotifications()`
+- **검증 방법** · 알림이 3건 이상인 계정으로 [notificationPage.http](src/test/http/notificationPage.http)의 커서 요청 두 개를 실행합니다. 두 번째 응답은 첫 응답의 `nextCursor`보다 큰 ID만 포함해야 합니다. 마지막 페이지에서는 `hasNext=false`, `nextCursor=null`이어야 합니다.
+
 ### 구성원과 가입 신청 목록의 추가 조회 방지
 
 구성원과 가입 신청 목록을 응답으로 변환할 때 사용자 정보를 한 건씩 가져오면서 목록 크기에 따라 추가 쿼리가 발생했습니다. 두 목록에 `@EntityGraph`를 적용해 구성원 조회에서는 사용자를, 가입 신청 조회에서는 사용자와 냉장고를 목록과 함께 불러옵니다.
+
+- **코드 위치** · [FridgeMemberRepository](src/main/java/com/kdt/fridge/groupmember/repository/FridgeMemberRepository.java)와 [JoinRequestRepository](src/main/java/com/kdt/fridge/groupmember/repository/JoinRequestRepository.java)의 목록 조회 메서드에 적용된 `@EntityGraph`
+- **검증 방법** · 로컬에서 `LOGGING_LEVEL_ORG_HIBERNATE_SQL=DEBUG`를 설정해 서버를 실행합니다. 여러 건의 데이터로 [groupmember.http](src/test/http/groupmember.http)의 구성원·가입 신청 목록 요청을 보내고, 목록의 각 행마다 사용자나 냉장고를 읽는 SELECT가 반복되지 않는지 SQL 로그를 확인합니다.
 
 ## ERD
 
@@ -182,9 +205,12 @@ npm run dev
 docker compose -f docker-compose.monitoring.yaml up -d
 ```
 
-Spring Boot Actuator가 `/actuator/prometheus`에 서버 지표를 노출합니다. [Prometheus](http://localhost:9090)는 기본 설정에서 15초마다 지표를 수집하며, [Grafana](http://localhost:3001)에서 요청 수, 응답 시간, JVM 메모리, DB 커넥션 등을 확인할 수 있습니다. 프론트엔드 개발 서버는 포트 3000을 사용합니다.
+Spring Boot Actuator가 `/actuator/prometheus`에 서버 지표를 노출합니다. [Prometheus](http://localhost:9090)는 기본 설정에서 15초마다 지표를 수집합니다. Grafana 접속 주소는 [http://localhost:3001](http://localhost:3001)이며, 대시보드에서 요청 수, 응답 시간, JVM 메모리, DB 커넥션 등을 확인할 수 있습니다. 프론트엔드 개발 서버가 3000을 사용하므로 Docker Compose에서 Grafana 컨테이너의 3000 포트를 호스트의 3001에 연결합니다.
 
 Actuator를 API 서버와 다른 포트에서 실행하려면 `MANAGEMENT_PORT`를 설정하고 [Prometheus 수집 설정](monitoring/prometheus.yml)의 대상 포트도 일치시킵니다. 데이터 소스와 대시보드 설정은 [모니터링 실행 가이드](monitoring/monitoring-guide.md)를 참고하세요.
+
+- **설정 위치** · [docker-compose.monitoring.yaml](docker-compose.monitoring.yaml)과 [monitoring/prometheus.yml](monitoring/prometheus.yml)
+- **검증 방법** · API를 몇 차례 호출한 뒤 [Prometheus Targets](http://localhost:9090/targets)에서 `fridge`가 `UP`인지 확인합니다. Grafana 대시보드에서 해당 요청의 지표가 표시되는지 확인합니다.
 
 ### 테스트
 
@@ -201,7 +227,7 @@ Actuator를 API 서버와 다른 포트에서 실행하려면 `MANAGEMENT_PORT`�
 | 팀원 | 담당 영역 | 주요 구현 |
 | --- | --- | --- |
 | [이재민](https://github.com/lasldl) | 인증·사용자, 프론트엔드 | 이메일·카카오 로그인, 사용자 프로필, JWT 및 Redis 세션 관리, 공통 응답·예외 처리, React 화면과 API 연결 |
-| [차호준](https://github.com/rojuncha) | 냉장고 그룹, 냉장고별 변경 이력 | 냉장고 생성·조회·수정, 초대 코드, 냉장고 단위 변경 이력 조회·페이징, Swagger 설정,모니터링,트래픽 부하 테스트 |
+| [차호준](https://github.com/rojuncha) | 냉장고 그룹, 냉장고별 변경 이력 | 냉장고 생성·조회·수정, 초대 코드, 냉장고 단위 변경 이력 조회·페이징, Swagger 설정, 모니터링, 트래픽 부하 테스트 |
 | [박성훈](https://github.com/sunghun1101) | 그룹 구성원, 가입 신청 | 구성원 조회·역할 변경·제외·탈퇴, 가입 신청 승인·거절, 슈퍼관리자 위임 및 냉장고 삭제 권한 분리 |
 | [한수빈](https://github.com/hsubin756-pixel) | 식재료, 식재료별 변경 이력 | 식재료 등록·조회·수정, 검색·정렬·임박 조회, 소비·폐기·공용 여부 변경, 식재료 단위 변경 이력, 소비 중복 차감 방지, 소비 완료 식재료 자동 삭제 |
 | [정예나](https://github.com/nananatr1231) | 유통기한 알림 | 식재료별 임박 알림과 분 단위 스케줄러, 알림 설정·커서 기반 조회·읽음 처리, 알림 중복 생성 방지 및 정리 |
@@ -211,9 +237,3 @@ Actuator를 API 서버와 다른 포트에서 실행하려면 `MANAGEMENT_PORT`�
 `main`을 통합 브랜치로 사용합니다. 도메인별 기능 브랜치에서 작업하고, 검토 가능한 변경 단위로 `main`에 PR을 올립니다. PR은 팀 협업 시간에 검토하며 병합은 지정된 담당자가 진행합니다.
 
 커밋 메시지에는 변경 성격에 맞춰 `feat`, `fix`, `docs`, `refactor`, `chore` 접두사를 사용합니다.
-
-## 소비 완료 식재료 자동 삭제
-
-서버는 1분 간격으로 소비 완료(`CONSUMED`) 식재료를 확인합니다. 마지막 소비 이력으로부터 3일이 지난 식재료를 실행당 최대 500건씩 삭제합니다. 소비 이력이 없는 기존 데이터는 `updated_at`을 기준으로 판단하며, 두 시각이 모두 없으면 삭제 대상에서 제외합니다.
-
-식재료가 삭제되면 연결된 변경 이력, 알림, 소비 중복 요청 기록도 함께 삭제됩니다. 서버 시작 후 첫 실행부터 기존 데이터에도 같은 기준이 적용됩니다.
